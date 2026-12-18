@@ -1,0 +1,49 @@
+"""Full M3 HTTP contract test using simulated routing and the real air scorer."""
+
+import json
+import unittest
+from unittest.mock import patch
+
+from air.assumptions import MODEL_VERSION, mode_assumptions
+from api import adapters, service
+from api.cache import Cache
+from api.http import handler
+from api.synthetic import SyntheticAdapters, rank_saved
+
+
+class AirApiIntegrationTests(unittest.TestCase):
+    def test_real_scoring_on_all_departures_and_cached_route_candidates(self):
+        fixture = json.loads((service.FIXTURES / "synthetic.json").read_text())
+        # Explicitly simulated live ingestion and routing for the HTTP test.
+        # All pollution inputs and path geometries in this test are synthetic.
+        snapshot = dict(fixture["snapshot"], data_mode="live", model_version=MODEL_VERSION,
+                        assumptions=mode_assumptions(), sources=["Synthetic integration test inputs"])
+        cache = Cache()
+        timestamp = service.utc(snapshot["fetched_at_utc"]).timestamp()
+        query = dict(fixture["query"], data_mode="live", date_local="2026-12-18")
+        event = {"requestContext": {"http": {"method": "POST"}}, "rawPath": "/v1/compare",
+                 "body": json.dumps(query)}
+        standin = SyntheticAdapters(fixture, "standard")
+        with patch("api.service.time.time", return_value=timestamp), patch.object(service, "cache", cache), \
+                patch.object(adapters, "candidates", side_effect=standin.get_candidate_routes) as router, \
+                patch.object(adapters, "rank", side_effect=rank_saved):
+            cache.publish(snapshot, service.validate_snapshot(snapshot, "live"))
+            first = handler(event)
+            second = handler(event)
+        self.assertEqual(first["statusCode"], 200)
+        self.assertEqual(second["statusCode"], 200)
+        self.assertEqual(first["headers"]["X-Route-Cache"], "MISS")
+        self.assertEqual(second["headers"]["X-Route-Cache"], "HIT")
+        self.assertEqual(router.call_count, 1)
+        body = json.loads(first["body"])
+        self.assertEqual(body["model_version"], MODEL_VERSION)
+        self.assertEqual(len(body["routes"]), 2)
+        self.assertEqual(len(body["options"]), 8)
+        self.assertEqual(body["assumptions"]["breathing_rate_l_min"], 50)
+        routes = {route["route_id"]: route for route in standin.get_candidate_routes(query["start"], query["end"], query["mode"])}
+        for option in body["options"]:
+            for score in option["scores"]:
+                expected = adapters.score(routes[score["route_id"]], option["departure_utc"], query["mode"], snapshot)
+                self.assertIsNotNone(score["dose_ug"])
+                self.assertEqual(score["dose_ug"], expected["dose_ug"])
+        self.assertEqual(body["options"], json.loads(second["body"])["options"])

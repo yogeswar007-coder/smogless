@@ -30,7 +30,7 @@ wi = 1 / max(di, epsilon)^p
 C_base(x) = sum(wi * Ci) / sum(wi)
 p = 2 initially; epsilon > 0 (near-zero protection)
 ```
-At exact station location return its current measurement, if valid. Document radius/number of nearest stations and test sensitivity; use e.g. 5 nearest valid stations, no extrapolation beyond agreed coverage threshold. Return nearest station distance, sample count, quality flag. Provide meaningful warnings when fewer than 3 aligned stations, observations stale, outside coverage, or extrapolating; reject when coverage unusable. Do not show “95% confidence” from arbitrary weights.
+At an exact selected station location return its valid observation. The current `idw-v2` configuration discovers monitors within a 5 km buffer around the route pilot and keeps one reading per site within 1 m by hourly coverage and stable sensor ID. Use up to five distinct valid aligned stations within 5 km of each point, with p=2. Return nearest station distance, sample count, quality flag. Provide meaningful warnings when fewer than 3 aligned stations, observations stale, outside coverage, or extrapolating; reject when coverage unusable. Do not show “95% confidence” from arbitrary weights.
 
 ### 3. Temporal model
 For live forecasts anchored at observation time t0, start with a simple regional temporal factor:
@@ -57,7 +57,7 @@ M2 provides normalized segments; M3 calls your function across route × departur
 
 ### 6. Validation and evidence
 For each aligned hour, hold out each eligible station; predict using only remaining stations at held-out coordinates; record measured and predicted PM2.5, error, nearest training station distance. Report MAE, RMSE, station count, station-hour count, timestamps, method. Compare IDW against a simple mean or nearest-station baseline, with the same folds. Exclude insufficient folds with explanation. Do not tune on all held-out examples and then claim independent test. Plot observed vs predicted and MAE/RMSE; send JSON to M4. This is station-level background validation, not street truth. Time permitting report sensitivity to p and road factors, percentage route-rank changes, coverage.
-Example report keys (agree with M3/M4): method, sample_count, station_count, mae_ug_m3, rmse_ug_m3, baseline_mae_ug_m3, rows [{station_id,time_utc,observed,predicted}]. Null unavailable metrics.
+Example report keys (agree with M3/M4): method, sample_count, station_count, mae_ug_m3, rmse_ug_m3, baseline_mae_ug_m3, rows [{station_id,time_utc,observed,predicted}]. Null unavailable metrics. The current evaluator holds out in-pilot sites and excludes other IDs within 1 m of the target. Buffer monitors contribute training observations. Compare configurations on matched successful folds and keep the Dec 16 separate-date evaluation fixed. See the shared README and [progress log](Member-1-Progress.md) for verified results.
 
 ## Acceptance and tests
 - [ ] Unit conversion test above; duration weighting and timestamp-crossing hour test.

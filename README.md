@@ -12,18 +12,20 @@ Run `python3 backend/local.py` from the repository root and open [the console](h
 
 See the [backend guide](backend/README.md), [team handoff](docs/TEAM_HANDOFF.md) and [integration runbook](BACKEND.md) for examples, test commands and live integration requirements.
 
+For the current `idw-v2` integration status and the concrete tasks for members 2–4, see [Member 1 integration handoff](docs/Member-1-Integration-Handoff.md).
+
 ### Python backend (M1–M3)
 
-Install [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) and open a terminal at the repository root. Python 3.12 is the proposed shared development version; M3 should confirm the matching Lambda runtime.
+Install [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) and open a terminal at the repository root. Use Python 3.12, which matches the current Lambda template and the verified local backend environment.
 
 ```bash
 conda create -n breathroute python=3.12 -y
 conda activate breathroute
-python -m pip install requests numpy pandas pytest
+python -m pip install -r backend/requirements.txt
 python --version
 ```
 
-These are initial development dependencies for API requests, numerical modelling, data exploration and testing. Once `backend/requirements.txt` is available, install the team's pinned dependencies with `python -m pip install -r backend/requirements.txt`.
+The air-quality and local API modules use the Python standard library. For notebook exploration and plotting, optionally install `requests numpy pandas matplotlib pytest` in the Conda environment. Run the backend unit tests with `(cd backend && python -m unittest discover -s tests)`.
 
 Activate the environment with `conda activate breathroute` whenever you open a new terminal.
 
@@ -51,6 +53,10 @@ python -c 'import os; print("OpenAQ key configured:", bool(os.getenv("OPENAQ_API
 ```
 
 Environment variables are scoped to the terminal session and its child processes. Keep keys outside Git and frontend configuration. M3 configures production credentials through the approved AWS environment or secret store. The public Open-Meteo endpoint used in the initial feasibility test requires no key.
+
+### Live air-quality ingestion
+
+With the OpenAQ key loaded, refresh the local cache from the repository root using `python backend/local.py ingest`. If the generated v2 validation report is available on your machine, first set `AIR_VALIDATION_REPORT_PATH` to its path, for example `export AIR_VALIDATION_REPORT_PATH="$PWD/.local/air-feasibility/station_validation_v2.json"`. The provider automatically attaches a compatible historical report to each refresh. Start the local API with `python backend/local.py` and request [live station context](http://127.0.0.1:8080/v1/context?data_mode=live). This verifies the local monitoring, forecast and optional validation snapshot. Real route comparisons depend on M2's routing provider and ranking module.
 
 ### Frontend and AWS
 
@@ -121,6 +127,21 @@ flowchart LR
 ```
 Ingest once per chosen refresh interval (e.g., 60 min); scoring uses cached snapshots, never fetches air data for every slider tick. Router requests happen only when start/end/mode change. Each route query returns scores at **all departure options** in one payload; the slider switches locally. M3 caches candidates keyed by endpoints/profile/adapter version. TTL or explicit timestamp handles staleness; use a cache/storage design that does not exceed DynamoDB item limits (split snapshots or use S3 if necessary). No browser API keys.
 
+### Current air-quality model (`idw-v2`, 18 December 2026)
+
+The service region is central Delhi, `[77.17, 28.57, 77.26, 28.66]`. Station discovery includes a 5 km buffer around that rectangle. Observations at colocated monitor sites within 1 m contribute one spatial vote, selected by hourly completeness and sensor ID. The spatial model uses inverse-square weights, up to five aligned sites within 5 km of the query. Temporal modelling uses the regional CAMS ratio or consecutive measured fields for recorded replay. Route scoring integrates modelled concentration over segment arrival times.
+
+Both configurations were evaluated on identical, held-out in-pilot station-hour folds. The buffered network also passed a separate historical-date comparison with the configuration fixed in advance.
+
+| Validation period | Matched folds | Original MAE | Buffered MAE | Original RMSE | Buffered RMSE |
+|---|---:|---:|---:|---:|---:|
+| 17–18 Dec 2026 | 243 | 37.30 | 34.51 | 52.05 | 45.95 |
+| 16 Dec 2026, unused evaluation date | 163 | 34.26 | 31.46 | 47.61 | 41.43 |
+
+All errors are in µg/m³ and measure station-level spatial interpolation. The Dec 16 matched comparison gives 8.2% lower MAE and 13.0% lower RMSE. The upgraded model also increased adequate-coverage folds from 54 to 95 on that date. The separate-date test reused the same monitor locations; forecast and route-dose accuracy remain to be evaluated independently. See [Member 1 progress](docs/Member-1-Progress.md) for provenance, exclusions and reproducibility commands.
+
+The upgraded live ingestion and local `GET /v1/context` were verified on 18 December using 17 distinct aligned monitors (5 inside the pilot, 12 in the buffer), 96 hourly regional values and the updated validation report. On an 81 × 81 grid at that same reference hour, adequate geometric coverage rose from 12.9% with the five in-pilot monitors to 43.2% with the full network, and unavailable coverage fell from 10.3% to 1.1%. The backend suite passed 92 tests. The benchmark evidence and real captured datasets are kept in the ignored local data directory according to their source terms. Actual road-route integration, deployment and frontend verification remain team milestones.
+
 ## 5. Shared contracts (freeze before parallel development)
 Coordinates in GeoJSON **[longitude, latitude]**, WGS84. Internal times ISO 8601 UTC, hourly valid times (not fetch time); display IST. Distances in m, durations in s, PM2.5 in µg/m³, breathing rate in L/min, dose in µg. Null means unavailable, never zero pollution.
 
@@ -141,12 +162,18 @@ JSON snapshot example (all numeric example values below are **synthetic**, not D
     {"time_utc":"2026-12-18T01:30:00Z","pm25_ug_m3":110}
   ],
   "sources":["OpenAQ","Open-Meteo CAMS"],
-  "model_version":"idw-v1"
+  "model_version":"idw-v2"
 }
 ```
 Actual snapshot must include usable readings for multiple stations and curve covering **latest departure + longest duration**. Replay may contain an additional hourly station-series dataset; define lookup by station ID + time, with counts and missing hours. Exactly one of live, recorded, synthetic. Record raw source URL/request params excluding keys, provider, original timestamps and applicable data attribution in manifest.
 
+`stations` can include valid monitors outside the route service bounds, within the monitoring buffer. `provenance` exposes `pilot_bounds`, `monitor_bounds` (discovery rectangle), `monitor_buffer_m`, `colocated_distance_m`, `station_count_inside_pilot`, `aligned_reading_count` and `duplicate_readings_removed`. The context API's `pilot_bounds` remains the client route boundary; use monitor coordinates for interpolation and station markers.
+
+The M1 measured-replay extension is an optional `station_series` array in a recorded snapshot. Each row uses the station fields above, plus `interval_start_utc` and `coverage_pct` from the normalized hourly observation. Its key is `(station_id, observed_at_utc)`, where `observed_at_utc` is the end of the actual hourly measurement interval. At intermediate times the model interpolates the two consecutive hourly fields using their common stations and reports any exclusions. If a required hour or usable station coverage is missing, the estimate is unavailable.
+
 M1 implements `estimate_pm25(lon, lat, at_utc, road_class, snapshot)` → object containing `pm25_ug_m3`, `nearest_station_m`, `station_count`, `quality` (adequate/limited/unavailable), `notes`. M1 implements `score_route(route, departure_utc, mode, snapshot)` → score fields below. M2 supplies normalized route segments. If a forecast time or station coverage is invalid, return unavailable, not invented estimates.
+
+Route scoring samples each ordered segment at its estimated midpoint arrival time. The route fields `nearest_station_m` and `max_nearest_station_m` represent the minimum and maximum nearest-monitor distances across those samples; both are null if a sample's distance is unknown. Mean concentration is duration-weighted. Any unavailable segment makes the whole dose and mean concentration unavailable; any limited segment makes an otherwise available route score limited.
 
 ### M2 → M3/M1: candidate route interface
 ```json
@@ -181,23 +208,26 @@ Modes: walk, run, cycle; date/replay selection constrained to available snapshot
   "data_mode":"synthetic",
   "anchor_utc":"2026-12-18T00:30:00Z",
   "generated_at_utc":"2026-12-18T00:41:00Z",
-  "model_version":"idw-v1",
+  "model_version":"idw-v2",
   "routes":[{"route_id":"r1","geometry":{"type":"LineString","coordinates":[[77.210,28.610],[77.211,28.611]]},"distance_m":150,"duration_s":120}],
   "options":[{
     "departure_utc":"2026-12-18T00:30:00Z",
-    "scores":[{"route_id":"r1","dose_ug":5.0,"mean_pm25_ug_m3":125,
+    "scores":[{"route_id":"r1","dose_ug":12.5,"mean_pm25_ug_m3":125,
                "nearest_station_m":1200,"max_nearest_station_m":1500,
                "quality":"limited","notes":["Illustrative breathing rate"]}],
     "fastest_route_id":"r1",
     "lowest_dose_route_id":"r1"
   }],
-  "assumptions":{"breathing_rate_l_min":20,"road_factors_version":"heuristic-v1"},
+  "assumptions":{"breathing_rate_l_min":50,"road_factors_version":"none"},
   "warnings":["Synthetic example only; not a safe-air guarantee"]
 }
 ```
 Fastest = minimum duration; lowest dose = minimum available estimate among candidates. Report detour as lowest.duration_s − fastest.duration_s and reduction = 100×(fastest.dose − lowest.dose)/fastest.dose when baseline > 0 and both available. If estimates unavailable, no recommendation; if one candidate, don't manufacture improvement. Prefer an explicit no-meaningful-difference state over false precision.
 
 `GET /v1/context?data_mode=live|recorded&replay_id=...` → snapshot metadata, pilot bounds, station coordinates/observations; optional precomputed grid points per time slot; validation report object with sample count, MAE/RMSE, method, units, and held-out observations/predictions. M4 may render a station-point interpolation visualization only if M1 supplies model estimates. Show stations alone if grid isn't ready. 
+
+M1 generates the measured-hour validation report with `python -m backend.air.validate INPUT.json REPORT.json` from the repository root. Attach the completed report as `snapshot.validation` before publishing a new immutable snapshot. It contains `method`, `data_mode`, `units`, `sample_count`, `station_count`, `mae_ug_m3`, `rmse_ug_m3`, `baseline_mae_ug_m3`, `baselines`, `prediction_coverage_pct`, `time_range_utc`, `evaluated_at_utc`, `quality_counts`, and successful `rows` with `station_id`, `time_utc`, `observed`, `predicted` and nearest training-station distance. `excluded_count` and `excluded_rows` describe unavailable holdouts. Holdout targets are inside the pilot; the buffer observations are available only as additional training sites. The report also exposes `outside_pilot_station_hour_count` and `colocated_station_hours_removed` for the training dataset. Metrics are null when no folds can be evaluated. Report timestamps and data mode refer to the validation dataset, independently of the currently displayed snapshot.
+
 Errors: 400 invalid request, 422 unsupported area/mode/coverage, 429 provider quota, 502 upstream failure, 503 no usable snapshot; JSON `{"error":{"code":"...","message":"..."},"request_id":"..."}`. Recorded data is selectable, never silently labelled live.
 
 ## 6. Scientific guardrails
@@ -237,4 +267,4 @@ Checkpoint rule: 15 min sync every 3–4 hours; each member shares what runs, ne
 - [ORS waytype mapping](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/waytype), [extra info](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/).
 - [OSM attribution](https://www.openstreetmap.org/copyright); respect route, tile, station, and weather data licenses/terms. 
 - [AWS Lambda/API Gateway example](https://docs.aws.amazon.com/lambda/latest/dg/services-apigateway-tutorial.html). Verify account budget/entitlements; don't assume free usage.
-- API keys, actual live coverage, routing profiles, sample counts and AWS permissions have **not** been tested; Friday's first checkpoint is the go/no-go gate.
+- OpenAQ authentication, Delhi monitor coverage, Open-Meteo forecasts and held-out validation have been tested. The local backend and improved air-quality integration pass their automated checks. Real ORS routes and AWS deployment remain separate integration checkpoints in the current checkout.

@@ -2,6 +2,8 @@
 
 Member 3 maintains this page with each backend change. It covers the local API for the Delhi pilot. Smogless is the working name.
 
+**Member 1 integration update (18 Dec):** `idw-v2` ingestion and route scoring are implemented and the local live context has been verified with the actual historical validation report attached. See the [Member 1 integration handoff](Member-1-Integration-Handoff.md) for the current artifact paths, measured-only replay validator requirements and the specific integration tasks for Members 2–4.
+
 ## Quick start
 
 The [backend guide](../backend/README.md) covers local setup, request flow, integration and troubleshooting.
@@ -16,7 +18,7 @@ Run `python3 backend/local.py` from the repository root with Python 3.9 or newer
 
 ## Current scope
 
-Local only. Live integration still requires team modules and data. Replays with saved scores can run offline. Cloud deployment is deferred.
+Local integration. Live air-quality context and the M1 scoring adapter are working; real route comparisons require the M2 provider and ranking modules. Replays with saved scores can run offline. Measured-only retrospective replay metadata and cloud deployment remain integration milestones.
 
 ## Is the local backend working?
 
