@@ -1,0 +1,205 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Smogless · Local API",
+    "version": "1.2.0",
+    "description": "Delhi pilot for comparing estimated PM2.5 dose. Choose **Try it out** and **Execute** to run the synthetic examples. Demo geometry, station readings and scores are invented. Live requests need provider modules and a fresh snapshot. Use GET /v1/replays to discover locally imported bundles. Recorded requests use saved estimates or require the team scoring and ranking modules."
+  },
+  "servers": [{"url": "/", "description": "Current local server"}],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check the cache and snapshot availability",
+        "description": "Reports local demo readiness without calling a provider. A missing or stale live snapshot is normal during offline development.",
+        "responses": {
+          "200": {"description": "Cache readable and synthetic snapshot valid", "content": {"application/json": {
+            "schema": {"$ref":"#/components/schemas/Health"},
+            "example": {"request_id":"example","status":"ok","checks":{"cache":"ok","synthetic":"ok","live_snapshot":"missing"}}
+          }}},
+          "503": {"description": "Cache or demo snapshot unavailable", "content": {"application/json": {
+            "schema":{"$ref":"#/components/schemas/Health"},
+            "example":{"request_id":"example","status":"degraded","checks":{"cache":"unavailable","synthetic":"ok","live_snapshot":"unknown"}}
+          }}}
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "summary": "Inspect local API traffic and latency",
+        "description": "Process totals for the three /v1 operations. Health, metrics, static assets, unknown paths and OPTIONS are excluded. Latency uses the last 256 successful requests per operation. Restarting resets the counters. A zero rate disables throttling.",
+        "responses": {
+          "200":{"description":"Aggregate measurements since startup","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Metrics"}}}}
+        }
+      }
+    },
+    "/v1/replays": {
+      "get": {
+        "operationId": "listReplays",
+        "summary": "List validated local recordings",
+        "description": "An empty list is expected until a recording is imported. POST an item's request unchanged to /v1/compare. For /v1/context pass data_mode=recorded and its replay_id. Rejected counts invalid files.",
+        "responses": {
+          "200":{"description":"Only recorded datasets, with source and scoring method","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Catalog"},"example":{"items":[],"rejected":0,"request_id":"example"}}}},
+          "429":{"$ref":"#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/v1/context": {
+      "get": {
+        "operationId": "getContext",
+        "summary": "Read station observations and hourly coverage",
+        "parameters": [
+          {"name":"data_mode","in":"query","description":"Defaults to live when omitted. Select synthetic for local testing.","schema":{"$ref":"#/components/schemas/DataMode"},"example":"synthetic"},
+          {"name":"replay_id","in":"query","description":"Required only for recorded data. Leave blank for other modes.","schema":{"$ref":"#/components/schemas/ReplayId"}}
+        ],
+        "responses": {
+          "200":{"description":"Snapshot with UTC timestamps and optional validation","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Context"}}}},
+          "429":{"$ref":"#/components/responses/RateLimited"},
+          "400":{"$ref":"#/components/responses/Invalid"},
+          "422":{"$ref":"#/components/responses/Unsupported"},
+          "502":{"$ref":"#/components/responses/Dependency"},
+          "503":{"$ref":"#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/compare": {
+      "post": {
+        "operationId": "compareRoutes",
+        "summary": "Compare routes at eight morning departures",
+        "description": "One request covers 06:00 to 09:30 IST. Match scores and routes by route_id. The synthetic example supports walk, run and cycle on this fixed date and endpoint pair. Change scenario to single, partial, unavailable, no_routes or quota to exercise the client. Use at most 4096 bytes.",
+        "requestBody":{"required":true,"content":{"application/json":{
+          "schema":{"$ref":"#/components/schemas/Trip"},
+          "example":{"start":[77.21,28.61],"end":[77.23,28.62],"mode":"run","date_local":"2026-12-18","data_mode":"synthetic","scenario":"standard"}
+        }}},
+        "responses": {
+          "200":{"description":"Routes and per-departure estimates. Null represents an unavailable value.","headers":{"X-Route-Cache":{"description":"Only present for live and synthetic candidate lookups","schema":{"type":"string","enum":["HIT","MISS"]}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Comparison"}}}},
+          "400":{"$ref":"#/components/responses/Invalid"},
+          "422":{"$ref":"#/components/responses/Unsupported"},
+          "429":{"$ref":"#/components/responses/RateLimited","description":"Local rate_limited includes Retry-After. Provider quota has no retry time. Avoid automatic retries on quota."},
+          "502":{"$ref":"#/components/responses/Dependency"},
+          "503":{"$ref":"#/components/responses/Unavailable"}
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "RateLimited":{
+        "description":"The three /v1 operations share the local rate limit. Defaults to 2 requests per second with a burst of 10.",
+        "headers":{"Retry-After":{"description":"Whole seconds to wait for local rate_limited errors only","schema":{"type":"integer","minimum":1}}},
+        "content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"},"example":{"request_id":"example","error":{"code":"rate_limited","message":"Local request limit reached."}}}}
+      },
+      "Invalid":{"description":"Malformed request or invalid mode selection","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},
+      "Unsupported":{"description":"Unsupported date, trip, coverage or replay","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"},"example":{"request_id":"example","error":{"code":"no_routes","message":"No routes found."}}}}},
+      "Dependency":{"description":"Provider failure or invalid upstream data","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},
+      "Unavailable":{"description":"Missing or stale snapshot or missing integration","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"},"example":{"request_id":"example","error":{"code":"missing","message":"No successful live refresh yet."}}}}}
+    },
+    "schemas": {
+      "Count":{"type":"integer","minimum":0},
+      "Latency":{"type":"object","required":["samples","p50_ms","p95_ms"],"properties":{
+        "samples":{"type":"integer","minimum":0,"maximum":256},
+        "p50_ms":{"type":["number","null"],"minimum":0},
+        "p95_ms":{"type":["number","null"],"minimum":0}
+      }},
+      "Metrics":{"type":"object","required":["request_id","uptime_s","limit","requests","statuses","counts","window","latency"],"properties":{
+        "request_id":{"type":"string"},"uptime_s":{"$ref":"#/components/schemas/Count"},
+        "limit":{"type":"object","required":["requests_per_second","burst"],"properties":{
+          "requests_per_second":{"type":"number","minimum":0},"burst":{"type":"integer","minimum":1}
+        }},
+        "requests":{"$ref":"#/components/schemas/Count"},
+        "statuses":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/Count"}},
+        "counts":{"type":"object","required":["rate_limited","provider_quota","provider_failures","cache_hits","cache_misses","cache_repairs"],
+          "additionalProperties":{"$ref":"#/components/schemas/Count"}},
+        "window":{"const":256},
+        "latency":{"type":"object","additionalProperties":false,"properties":{
+          "compare":{"$ref":"#/components/schemas/Latency"},
+          "context":{"$ref":"#/components/schemas/Latency"},
+          "replays":{"$ref":"#/components/schemas/Latency"}
+        }}
+      }},
+      "Scheduler":{"type":"object","required":["mode","interval_s","state","failures","last_attempt_utc","last_success_utc","next_attempt_utc","error"],"properties":{
+        "mode":{"enum":["synthetic","live"]},"interval_s":{"type":"integer","minimum":1},
+        "state":{"enum":["starting","refreshing","ok","failed"]},"failures":{"type":"integer","minimum":0},
+        "last_attempt_utc":{"type":["string","null"],"format":"date-time"},
+        "last_success_utc":{"type":["string","null"],"format":"date-time"},
+        "next_attempt_utc":{"type":["string","null"],"format":"date-time"},
+        "error":{"type":["string","null"]}
+      }},
+      "Catalog":{"type":"object","required":["request_id","items","rejected"],"properties":{
+        "request_id":{"type":"string"},"rejected":{"type":"integer","minimum":0},
+        "items":{"type":"array","items":{"type":"object","required":["request","snapshot_id","source","license","scoring"],"properties":{
+          "request":{"$ref":"#/components/schemas/Trip"},"snapshot_id":{"type":"string"},
+          "source":{"type":"string"},"license":{"type":"string"},"scoring":{"enum":["modules","saved"]}
+        }}}
+      }},
+      "Replay":{"type":"object","required":["replay_id","source","license","forecast_issued_at_utc","date_local","scoring"],"properties":{
+        "replay_id":{"$ref":"#/components/schemas/ReplayId"},"date_local":{"type":"string","format":"date"},
+        "source":{"type":"string"},"license":{"type":"string"},"scoring":{"enum":["modules","saved"]},
+        "forecast_issued_at_utc":{"type":"string","format":"date-time"}
+      }},
+      "Health":{"type":"object","required":["request_id","status","checks"],"properties":{
+        "request_id":{"type":"string"},"status":{"enum":["ok","degraded"]},
+        "scheduler":{"$ref":"#/components/schemas/Scheduler","description":"Omitted with --refresh off. A failed refresh may leave a valid previous demo available."},
+        "checks":{"type":"object","required":["cache","synthetic","live_snapshot"],"properties":{
+          "cache":{"enum":["ok","unavailable"]},"synthetic":{"enum":["ok","invalid"]},
+          "live_snapshot":{"enum":["missing","fresh","stale","invalid","unknown"]}
+        }}
+      }},
+      "Error":{"type":"object","required":["request_id","error"],"properties":{
+        "request_id":{"type":"string"},"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}
+      }},
+      "DataMode":{"type":"string","enum":["synthetic","recorded","live"]},
+      "ReplayId":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},
+      "Point":{"type":"array","description":"WGS84 [longitude, latitude]","minItems":2,"maxItems":2,"items":{"type":"number"}},
+      "Trip":{"type":"object","required":["start","end","date_local","mode"],"properties":{
+        "start":{"$ref":"#/components/schemas/Point"},"end":{"$ref":"#/components/schemas/Point"},
+        "date_local":{"type":"string","format":"date","description":"Calendar date in Asia/Kolkata"},
+        "mode":{"type":"string","enum":["run","walk","cycle"]},
+        "data_mode":{"$ref":"#/components/schemas/DataMode","default":"live"},
+        "replay_id":{"$ref":"#/components/schemas/ReplayId"},
+        "scenario":{"type":"string","description":"Synthetic requests only","enum":["standard","single","partial","unavailable","no_routes","quota"]}
+      },"allOf":[
+        {"if":{"required":["data_mode"],"properties":{"data_mode":{"const":"recorded"}}},"then":{"required":["replay_id"]},"else":{"not":{"required":["replay_id"]}}},
+        {"if":{"required":["scenario"]},"then":{"required":["data_mode"],"properties":{"data_mode":{"const":"synthetic"}}}}
+      ]},
+      "Metadata":{"type":"object","required":["request_id","snapshot_id","data_mode","model_version","sources","warnings","anchor_utc","fetched_at_utc","generated_at_utc"],"properties":{
+        "request_id":{"type":"string"},"snapshot_id":{"type":"string"},"data_mode":{"$ref":"#/components/schemas/DataMode"},
+        "replay":{"$ref":"#/components/schemas/Replay","description":"Present for recorded data only."},
+        "anchor_utc":{"type":"string","format":"date-time"},"fetched_at_utc":{"type":"string","format":"date-time"},"generated_at_utc":{"type":"string","format":"date-time"},
+        "model_version":{"type":"string"},"sources":{"type":"array","items":{"type":"string"}},"warnings":{"type":"array","items":{"type":"string"}}
+      }},
+      "Station":{"type":"object","required":["station_id","name","lon","lat","pm25_ug_m3","observed_at_utc"],"properties":{
+        "station_id":{"type":"string"},"name":{"type":"string"},"lon":{"type":"number"},"lat":{"type":"number"},"pm25_ug_m3":{"type":"number","minimum":0},"observed_at_utc":{"type":"string","format":"date-time"}
+      }},
+      "Context":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["stations","pilot_bounds","coverage_utc","validation","grid"],"properties":{
+        "stations":{"type":"array","minItems":2,"items":{"$ref":"#/components/schemas/Station"}},
+        "pilot_bounds":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number"},"description":"West, south, east, north"},
+        "coverage_utc":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"string","format":"date-time"}},
+        "validation":{"type":["object","null"],"description":"Held-out station report when supplied by Member 1"},
+        "grid":{"type":["array","object","null"],"description":"Optional model estimates"}
+      }}]},
+      "Route":{"type":"object","required":["route_id","distance_m","duration_s","geometry"],"properties":{
+        "route_id":{"type":"string"},"distance_m":{"type":"number","exclusiveMinimum":0,"maximum":10000},"duration_s":{"type":"number","exclusiveMinimum":0},
+        "geometry":{"type":"object","required":["type","coordinates"],"properties":{"type":{"const":"LineString"},"coordinates":{"type":"array","minItems":2,"items":{"$ref":"#/components/schemas/Point"}}}}
+      }},
+      "Score":{"type":"object","required":["route_id","dose_ug","quality"],"properties":{
+        "route_id":{"type":"string"},"dose_ug":{"type":["number","null"],"minimum":0},"mean_pm25_ug_m3":{"type":["number","null"],"minimum":0},
+        "nearest_station_m":{"type":["number","null"],"minimum":0},"max_nearest_station_m":{"type":["number","null"],"minimum":0},
+        "quality":{"enum":["adequate","limited","unavailable"]},"notes":{"type":"array","items":{"type":"string"}}
+      }},
+      "Option":{"type":"object","required":["departure_utc","scores","fastest_route_id","lowest_dose_route_id","detour_s","reduction_pct","incomplete"],"properties":{
+        "departure_utc":{"type":"string","format":"date-time"},"scores":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Score"}},
+        "fastest_route_id":{"type":"string"},"lowest_dose_route_id":{"type":["string","null"]},
+        "detour_s":{"type":["number","null"],"description":"Extra seconds for the lowest estimated dose route"},
+        "reduction_pct":{"type":["number","null"],"description":"Relative to the fastest route, only with two usable scores and a positive baseline"},
+        "incomplete":{"type":"boolean","description":"At least one route has no estimate"}
+      }},
+      "Comparison":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["routes","route_provenance","options","assumptions"],"properties":{
+        "routes":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Route"}},
+        "route_provenance":{"type":"string"},"options":{"type":"array","minItems":8,"maxItems":8,"items":{"$ref":"#/components/schemas/Option"}},
+        "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"}}}
+      }}]}
+    }
+  }
+}

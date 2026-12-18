@@ -6,6 +6,12 @@
 
 ## Local development setup
 
+### Local API demo
+
+Run `python3 backend/local.py` from the repository root and open [the console](http://127.0.0.1:8080/). The synthetic demo uses Python 3.9+ and requires no credentials. The backend uses Smogless as its working name.
+
+See the [backend guide](backend/README.md), [team handoff](docs/TEAM_HANDOFF.md) and [integration runbook](BACKEND.md) for examples, test commands and live integration requirements.
+
 ### Python backend (M1–M3)
 
 Install [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) and open a terminal at the repository root. Python 3.12 is the proposed shared development version; M3 should confirm the matching Lambda runtime.
