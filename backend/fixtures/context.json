@@ -1,0 +1,45 @@
+{
+  "anchor_utc": "2026-12-18T00:30:00Z",
+  "coverage_utc": [
+    "2026-12-18T00:30:00Z",
+    "2026-12-18T05:30:00Z"
+  ],
+  "data_mode": "synthetic",
+  "fetched_at_utc": "2026-12-18T00:40:00Z",
+  "generated_at_utc": "2026-12-18T00:41:00Z",
+  "grid": null,
+  "model_version": "mock-v1",
+  "pilot_bounds": [
+    77.17,
+    28.57,
+    77.26,
+    28.66
+  ],
+  "request_id": "example",
+  "snapshot_id": "fixture-001",
+  "sources": [
+    "Synthetic test inputs"
+  ],
+  "stations": [
+    {
+      "lat": 28.61,
+      "lon": 77.215,
+      "name": "Example West",
+      "observed_at_utc": "2026-12-18T00:30:00Z",
+      "pm25_ug_m3": 125,
+      "station_id": "s1"
+    },
+    {
+      "lat": 28.623,
+      "lon": 77.232,
+      "name": "Example East",
+      "observed_at_utc": "2026-12-18T00:30:00Z",
+      "pm25_ug_m3": 95,
+      "station_id": "s2"
+    }
+  ],
+  "validation": null,
+  "warnings": [
+    "Synthetic demo only. No measured pollution or verified routes."
+  ]
+}

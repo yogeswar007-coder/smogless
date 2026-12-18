@@ -2,6 +2,10 @@
 **Folder: backend/api/ + infra/ | Branch: feat/cloud**
 Read shared BreathRoute README first. It defines the API and interfaces all teammates use.
 
+## Implementation status
+
+Local phases 1–3 are ready for synthetic testing. Start with the [backend guide](../backend/README.md) and [handoff](TEAM_HANDOFF.md). See the [runbook](../BACKEND.md) for integration and deployment steps. Live provider integration and AWS deployment remain unverified.
+
 ## Mission
 Build a dependable AWS-backed application that connects real air-quality ingestion, route retrieval, exposure scoring and the frontend. You own deployment and coordination of the contracts, not M1's scientific logic or M2's routing logic.
 

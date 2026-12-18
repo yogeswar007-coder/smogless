@@ -1,0 +1,324 @@
+{
+  "anchor_utc": "2026-12-18T00:30:00Z",
+  "assumptions": {
+    "breathing_rate_l_min": 20,
+    "road_factors_version": "none"
+  },
+  "data_mode": "synthetic",
+  "fetched_at_utc": "2026-12-18T00:40:00Z",
+  "generated_at_utc": "2026-12-18T00:41:00Z",
+  "model_version": "mock-v1",
+  "options": [
+    {
+      "departure_utc": "2026-12-18T00:30:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 16.54,
+      "scores": [
+        {
+          "dose_ug": 42.5,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 125.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 35.47,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 95.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T01:00:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 17.09,
+      "scores": [
+        {
+          "dose_ug": 41.65,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 122.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 34.53,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 92.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T01:30:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 17.65,
+      "scores": [
+        {
+          "dose_ug": 40.8,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 120.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 33.6,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 90.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T02:00:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 18.22,
+      "scores": [
+        {
+          "dose_ug": 39.95,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 117.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 32.67,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 87.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T02:30:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 18.85,
+      "scores": [
+        {
+          "dose_ug": 39.1,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 115.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 31.73,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 85.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T03:00:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 19.48,
+      "scores": [
+        {
+          "dose_ug": 38.25,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 112.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 30.8,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 82.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T03:30:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 20.13,
+      "scores": [
+        {
+          "dose_ug": 37.4,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 110.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 29.87,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 80.0,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    },
+    {
+      "departure_utc": "2026-12-18T04:00:00Z",
+      "detour_s": 100,
+      "fastest_route_id": "r1",
+      "incomplete": false,
+      "lowest_dose_route_id": "r2",
+      "reduction_pct": 20.85,
+      "scores": [
+        {
+          "dose_ug": 36.55,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 107.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r1"
+        },
+        {
+          "dose_ug": 28.93,
+          "max_nearest_station_m": 1500,
+          "mean_pm25_ug_m3": 77.5,
+          "nearest_station_m": 1200,
+          "notes": [
+            "Synthetic UI placeholder"
+          ],
+          "quality": "limited",
+          "route_id": "r2"
+        }
+      ]
+    }
+  ],
+  "request_id": "example",
+  "route_provenance": "Synthetic lines for UI testing only",
+  "routes": [
+    {
+      "distance_m": 2270,
+      "duration_s": 1020,
+      "geometry": {
+        "coordinates": [
+          [
+            77.21,
+            28.61
+          ],
+          [
+            77.22,
+            28.614
+          ],
+          [
+            77.23,
+            28.62
+          ]
+        ],
+        "type": "LineString"
+      },
+      "route_id": "r1"
+    },
+    {
+      "distance_m": 2490,
+      "duration_s": 1120,
+      "geometry": {
+        "coordinates": [
+          [
+            77.21,
+            28.61
+          ],
+          [
+            77.217,
+            28.619
+          ],
+          [
+            77.23,
+            28.62
+          ]
+        ],
+        "type": "LineString"
+      },
+      "route_id": "r2"
+    }
+  ],
+  "snapshot_id": "fixture-001",
+  "sources": [
+    "Synthetic test inputs"
+  ],
+  "warnings": [
+    "Synthetic demo only. No measured pollution or verified routes."
+  ]
+}

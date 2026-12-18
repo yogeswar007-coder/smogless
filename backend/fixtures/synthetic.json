@@ -1,0 +1,36 @@
+{
+  "query": {"start":[77.21,28.61],"end":[77.23,28.62],"mode":"run"},
+  "route_provenance":"Synthetic lines for UI testing only",
+  "demo_mean_pm25":{"r1":125,"r2":95},
+  "demo_durations_s":{
+    "walk":{"r1":1634,"r2":1793},
+    "run":{"r1":1020,"r2":1120},
+    "cycle":{"r1":545,"r2":598}
+  },
+  "routes":[
+    {"route_id":"r1","geometry":{"type":"LineString","coordinates":[[77.21,28.61],[77.22,28.614],[77.23,28.62]]},"distance_m":2270,"duration_s":1020},
+    {"route_id":"r2","geometry":{"type":"LineString","coordinates":[[77.21,28.61],[77.217,28.619],[77.23,28.62]]},"distance_m":2490,"duration_s":1120}
+  ],
+  "snapshot":{
+    "snapshot_id":"fixture-001","data_mode":"synthetic","model_version":"mock-v1",
+    "anchor_utc":"2026-12-18T00:30:00Z","fetched_at_utc":"2026-12-18T00:40:00Z",
+    "sources":["Synthetic test inputs"],
+    "assumptions":{
+      "walk":{"breathing_rate_l_min":20,"road_factors_version":"none"},
+      "run":{"breathing_rate_l_min":20,"road_factors_version":"none"},
+      "cycle":{"breathing_rate_l_min":20,"road_factors_version":"none"}
+    },
+    "stations":[
+      {"station_id":"s1","name":"Example West","lon":77.215,"lat":28.61,"pm25_ug_m3":125,"observed_at_utc":"2026-12-18T00:30:00Z"},
+      {"station_id":"s2","name":"Example East","lon":77.232,"lat":28.623,"pm25_ug_m3":95,"observed_at_utc":"2026-12-18T00:30:00Z"}
+    ],
+    "hourly_curve":[
+      {"time_utc":"2026-12-18T00:30:00Z","pm25_ug_m3":120},
+      {"time_utc":"2026-12-18T01:30:00Z","pm25_ug_m3":115},
+      {"time_utc":"2026-12-18T02:30:00Z","pm25_ug_m3":110},
+      {"time_utc":"2026-12-18T03:30:00Z","pm25_ug_m3":105},
+      {"time_utc":"2026-12-18T04:30:00Z","pm25_ug_m3":100},
+      {"time_utc":"2026-12-18T05:30:00Z","pm25_ug_m3":95}
+    ]
+  }
+}

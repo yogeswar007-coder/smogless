@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Default: http://localhost:5173
+    AllowedPattern: 'https://[a-zA-Z0-9.-]+|http://localhost:5173'
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+  OrsKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+  OpenAQKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+Globals:
+  Function:
+    CodeUri: ../backend/
+    Runtime: python3.12
+    Timeout: 20
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Data
+Resources:
+  Data:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+  Http:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+  Api:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: api.http.handler
+      Environment:
+        Variables:
+          ALLOWED_ORIGIN: !Ref FrontendOrigin
+          ORS_API_KEY: !Ref OrsKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt Data.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt Data.Arn
+              Condition:
+                'ForAllValues:StringLike':
+                  dynamodb:LeadingKeys: ['ROUTE#*']
+      Events:
+        Compare:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/compare, Method: POST}
+        Context:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/context, Method: GET}
+        Preflight:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: '/v1/{proxy+}', Method: OPTIONS}
+  Ingest:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: api.ingest_handler.handler
+      Timeout: 60
+      Environment:
+        Variables:
+          OPENAQ_API_KEY: !Ref OpenAQKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt Data.Arn
+              Condition:
+                'ForAllValues:StringLike':
+                  dynamodb:LeadingKeys: ['SNAPSHOT#*', 'LATEST#pilot']
+      Events:
+        Refresh:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 hour)
+            State: !Ref ScheduleState
+            RetryPolicy: {MaximumRetryAttempts: 1}
+Outputs:
+  BaseUrl:
+    Value: !Sub 'https://${Http}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  IngestionFunction:
+    Value: !Ref Ingest

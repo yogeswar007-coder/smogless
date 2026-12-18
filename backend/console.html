@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smogless · Local API</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8f5;color:#183c36;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:5vh 5vw}
+header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #ccdad4;padding-bottom:16px}
+a{color:#07695a;margin-right:16px}h1{font-size:26px;letter-spacing:-1px;margin:0}
+mark{background:#ffedbd;color:#784712;padding:4px 10px;border-radius:5px;font-weight:600}
+nav{margin:22px 0}
+button,select{padding:9px 14px;font:inherit;border-radius:7px;cursor:pointer;border:1px solid #a7bcb6;background:white;color:inherit}
+button:first-of-type{background:#07695a;color:white;border-color:#07695a}
+section{padding:18px;background:white;border:1px solid #d5e0db;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 4px;text-align:right;border-bottom:1px solid #e4ece8}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px}#table{overflow:auto}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600}
+pre{overflow:auto;padding:14px;background:#122e2b;color:#d8f3eb;border-radius:8px;max-height:52vh}
+output{font:14px/1.6 monospace;overflow-wrap:anywhere}
+aside{display:flex;gap:8px 24px;flex-wrap:wrap;background:#e4f0eb;padding:12px 16px;border-radius:8px;font-size:14px}
+aside strong{font-weight:600}aside[data-error=true]{background:#ffedbd}
+#notice{color:#795200;margin:10px 0 0}#notice:empty{display:none}
+label{display:flex;align-items:center;gap:8px}select{max-width:58vw}
+</style>
+<main>
+<header><h1>Smogless / Local API</h1><mark id="badge">Synthetic data</mark></header>
+<p><a href="/docs">API reference</a><a href="/health">Health</a><a href="/metrics">Request metrics</a><a href="/v1/replays">Replay catalog</a></p>
+<aside id="monitor"><strong id="worker">Checking scheduler…</strong><span id="refresh"></span><span id="catalog"></span></aside>
+<p id="intro"></p>
+<label>Dataset <select id="dataset"><option value="">Synthetic · 18 Dec 2026</option></select></label>
+<nav><label>Mode <select id="mode"><option value="run">Run</option><option value="walk">Walk</option><option value="cycle">Cycle</option></select></label>
+<label>Scenario <select id="scenario">
+<option value="standard">Two routes</option><option value="single">Single route</option>
+<option value="partial">Partial coverage</option><option value="unavailable">No estimates</option>
+<option value="no_routes">No routes · 422</option><option value="quota">Quota · 429</option>
+</select></label>
+<button id="compare">Compare routes</button><button id="context">View stations</button></nav>
+<section>
+<output id="status" aria-live="polite"></output>
+<p id="notice"></p>
+<div id="table"></div>
+<details><summary>Request</summary><pre id="request"></pre></details>
+<details><summary>Response JSON</summary><pre id="response"></pre></details>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const clock = new Intl.DateTimeFormat('en-GB',{hour:'2-digit', minute:'2-digit', timeZone:'Asia/Kolkata'});
+function render(columns,rows) {
+  const table = document.createElement('table');
+  for (const [i,values] of [columns,...rows].entries()) {
+    const row = table.insertRow();
+    for (const value of values) {
+      const cell = document.createElement(i ? 'td' : 'th');
+      cell.textContent = value ?? 'Unavailable';
+      row.append(cell);
+    }
+  }
+  byId('table').replaceChildren(table);
+}
+let latest = 0;
+const recordings = new Map();
+async function monitor() {
+  try {
+    const health = await (await fetch('/health')).json();
+    const job = health.scheduler;
+    byId('monitor').dataset.error = health.status !== 'ok' || job?.state === 'failed';
+    byId('worker').textContent = job ? job.mode+' refresh · '+job.state : 'Scheduler off';
+    byId('refresh').textContent = job?.next_attempt_utc
+      ? 'Next check '+clock.format(new Date(job.next_attempt_utc))+' IST' : 'Cache · '+health.checks.cache;
+  } catch {
+    byId('worker').textContent = 'Cannot check scheduler';
+    byId('refresh').textContent = '';
+  }
+}
+async function loadCatalog() {
+  try {
+    const data = await (await fetch('/v1/replays')).json();
+    for (const entry of data.items) {
+      const q = entry.request;
+      recordings.set(q.replay_id, entry);
+      byId('dataset').add(new Option(q.date_local+' · '+q.mode+' · '+q.replay_id, q.replay_id));
+    }
+    byId('catalog').textContent = data.items.length+' recorded replays'+
+      (data.rejected ? ' · '+data.rejected+' invalid' : '');
+  } catch {
+    byId('catalog').textContent = 'Replay catalog unavailable';
+  }
+}
+function selectDataset() {
+  const entry = recordings.get(byId('dataset').value);
+  byId('scenario').disabled = byId('mode').disabled = Boolean(entry);
+  if (entry) {
+    byId('mode').value = entry.request.mode;
+    byId('scenario').value = 'standard';
+  }
+  byId('badge').textContent = entry ? 'Recorded replay' : 'Synthetic data';
+  byId('intro').textContent = entry
+    ? entry.source+' · '+entry.license+' · '+(entry.scoring === 'saved' ? 'Saved estimates' : 'Requires team scoring and ranking modules')
+    : 'Test two sample routes in Delhi. Routes, station readings and doses are invented for testing.';
+  run(true);
+}
+async function run(compare) {
+  const id = ++latest;
+  const entry = recordings.get(byId('dataset').value);
+  const selection = entry ? 'data_mode=recorded&replay_id='+encodeURIComponent(entry.request.replay_id) : 'data_mode=synthetic';
+  const path = compare ? '/v1/compare' : '/v1/context?'+selection;
+  const method = compare ? 'POST' : 'GET';
+  for (const key of ['table','request','response','notice']) byId(key).replaceChildren();
+  byId('status').textContent = 'Loading…';
+  try {
+    const input = compare ? (entry ? entry.request : await (await fetch('/example.json')).json()) : null;
+    if (id !== latest) return;
+    if (input && !entry) {
+      input.mode = byId('mode').value;
+      input.scenario = byId('scenario').value;
+    }
+    const body = input ? JSON.stringify(input,null,2) : undefined;
+    byId('request').textContent = method+' '+path+'\n'+(body || '');
+    const result = await fetch(path,{method,body,headers:{'Content-Type':'application/json'}});
+    const data = await result.json();
+    if (id !== latest) return;
+    byId('status').textContent = result.status+' · '+method+' '+path;
+    const cache = result.headers.get('X-Route-Cache');
+    if (cache) byId('status').textContent += ' · Cache '+cache;
+    byId('notice').textContent = (data.warnings || []).join(' ');
+    byId('response').textContent = JSON.stringify(data,null,2);
+    if (!result.ok) {
+      byId('status').textContent += ' · '+data.error.message;
+      const delay = result.headers.get('Retry-After');
+      if (delay) byId('status').textContent += ' Retry in '+delay+' s.';
+      return;
+    }
+    if (compare) {
+      const routes = data.routes;
+      render(['Departure (IST)',...routes.map(r=>r.route_id+' ('+r.duration_s+' s) · µg'),'Lowest dose'],
+        data.options.map(o=>[clock.format(new Date(o.departure_utc)),
+          ...routes.map(r=>o.scores.find(s=>s.route_id===r.route_id)?.dose_ug),o.lowest_dose_route_id]));
+    } else {
+      render(['Station','PM2.5 (µg/m³)','Observed (IST)'],
+        data.stations.map(s=>[s.name,s.pm25_ug_m3,clock.format(new Date(s.observed_at_utc))]));
+    }
+  } catch {
+    if (id === latest) byId('status').textContent = 'Cannot load the response. Check that the local API is running.';
+  }
+}
+byId('scenario').onchange = byId('mode').onchange = byId('compare').onclick = () => run(true);
+byId('context').onclick = () => run(false);
+byId('dataset').onchange = selectDataset;
+monitor();
+setInterval(monitor, 30000);
+loadCatalog();
+selectDataset();
+</script>
+</html>

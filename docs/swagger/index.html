@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smogless · API reference</title>
+  <link rel="stylesheet" href="/docs/swagger-ui.css">
+  <style>body{margin:0}nav{background:#183c36;padding:16px;font:16px system-ui}nav a{color:white;margin-right:24px}</style>
+</head>
+<body>
+<nav><a href="/">Local console</a><a href="/openapi.json">OpenAPI JSON</a><a href="/health">Health</a></nav>
+<div id="swagger-ui"></div>
+<script src="/docs/swagger-ui-bundle.js"></script>
+<script>
+SwaggerUIBundle({
+  dom_id: '#swagger-ui', url: '/openapi.json', validatorUrl: null,
+  deepLinking: true, defaultModelsExpandDepth: -1, displayRequestDuration: true
+});
+</script>
+</body>
+</html>
