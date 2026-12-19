@@ -92,6 +92,12 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
           <p className="time-strip-key">
             Pollution you&rsquo;d breathe, compared with leaving at {formatTimeIST(data.options[slot]?.departure_utc ?? "")}
           </p>
+          {/* Live morning values are projected, not measured: say so next to them. */}
+          {data.data_mode === "live" && (
+            <p className="time-strip-key">
+              Forecast: estimated from {formatTimeIST(data.anchor_utc)} station readings and the CAMS air forecast.
+            </p>
+          )}
         </div>
         {advice && (
           <button type="button" className="time-strip-advice" onClick={() => onSlot(advice.slot)}>
