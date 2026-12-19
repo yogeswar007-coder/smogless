@@ -60,6 +60,8 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api.http.handler
+      # Scoring is CPU-bound and Lambda CPU scales with memory: ~3x faster at about the same GB-second cost.
+      MemorySize: 1024
       PermissionsBoundary: !If [UseRuntimeBoundary, !Ref RuntimeBoundaryArn, !Ref 'AWS::NoValue']
       Environment:
         Variables:
