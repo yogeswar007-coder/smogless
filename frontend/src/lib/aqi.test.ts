@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandRange, pm25Band, testedOn, typicalErrorPct } from "./aqi";
+import { bandRange, pm25Band, testedOn, validationSentence } from "./aqi";
 
 describe("pm25Band (CPCB PM2.5 breakpoints)", () => {
   it("places values on the published boundaries", () => {
@@ -46,15 +46,20 @@ describe("M1's idw-v2 validation report", () => {
     excluded_rows: [],
   };
 
-  it("turns the station error into a share of a typical reading", () => {
-    expect(typicalErrorPct(report)).toBeCloseTo(20); // 30 / mean(100, 200)
+  it("states the error in its real units, with the sample count and dates", () => {
+    expect(validationSentence({ ...report, mae_ug_m3: 34.37, rmse_ug_m3: 45.86, sample_count: 244 })).toBe(
+      "Across 244 station-hours from 17 Dec 2026, the estimate was off by 34.37 µg/m³ on average (RMSE 45.86 µg/m³).",
+    );
+  });
+  it("never turns the error into a percentage", () => {
+    expect(validationSentence(report)).not.toMatch(/%/);
   });
   it("names the days the stations were tested on", () => {
     expect(testedOn(report)).toBe("17 Dec 2026");
   });
   it("is null when the report can't support a number", () => {
-    expect(typicalErrorPct({ ...report, mae_ug_m3: null })).toBeNull();
-    expect(typicalErrorPct({ ...report, rows: [] })).toBeNull();
+    expect(validationSentence({ ...report, mae_ug_m3: null })).toBeNull();
+    expect(validationSentence({ ...report, sample_count: 0 })).toBeNull();
     expect(testedOn({ ...report, time_range_utc: null })).toBeNull();
   });
 });

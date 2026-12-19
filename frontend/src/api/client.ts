@@ -151,6 +151,14 @@ export function normalizeContext(x: unknown): ContextResponse {
     landmarks: Array.isArray(c.landmarks) && c.landmarks.length > 0 ? c.landmarks : LANDMARKS,
     demo_trip: c.demo_trip !== undefined ? c.demo_trip : DEFAULT_DEMO_TRIP,
     replays: Array.isArray(c.replays) ? c.replays : [],
+    coverage_utc:
+      Array.isArray(c.coverage_utc) && c.coverage_utc.length === 2 && c.coverage_utc.every((t: unknown) => typeof t === "string")
+        ? (c.coverage_utc as [string, string])
+        : null,
+    replay:
+      c.replay && typeof c.replay.replay_id === "string" && typeof c.replay.date_local === "string"
+        ? { replay_id: c.replay.replay_id, date_local: c.replay.date_local }
+        : null,
     stations: c.stations as ContextResponse["stations"],
     validation: c.validation ?? null,
     sources,

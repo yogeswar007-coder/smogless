@@ -21,7 +21,8 @@ interface TripControlsProps {
   showIntro: boolean;
   /** Show a one-line summary instead of the form, so results sit above the fold. */
   collapsed: boolean;
-  onExpand: () => void;
+  /** Clears both pins and the results, and opens an empty form. */
+  onChangeTrip: () => void;
   demoTrip: { start: Landmark; end: Landmark; mode: Mode } | null;
   onDemoTrip: () => void;
   onPick: (which: Which | null) => void;
@@ -148,7 +149,7 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
 const NEAR_M = 400;
 
 /** A place name people recognise: the landmark, "Near <landmark>", or "Dropped pin". */
-function endpointName(endpoint: Endpoint | null, landmarks: Landmark[]): string {
+export function endpointName(endpoint: Endpoint | null, landmarks: Landmark[]): string {
   if (!endpoint) return "Not set";
   const named = landmarks.find((l) => l.id === endpoint.landmarkId);
   if (named) return named.name;
@@ -179,7 +180,7 @@ export default function TripControls(props: TripControlsProps) {
           </p>
           <p className="trip-compact-mode">{MODE_GERUND[mode]}</p>
         </div>
-        <button type="button" className="button button-secondary trip-compact-edit" onClick={props.onExpand}>
+        <button type="button" className="button button-secondary trip-compact-edit" onClick={props.onChangeTrip}>
           Change trip
         </button>
       </section>
@@ -187,7 +188,8 @@ export default function TripControls(props: TripControlsProps) {
   }
 
   const ready = !!start && !!end;
-  const unavailable = modes.filter((m) => !m.available);
+  // Only modes people can use. Cycling stays hidden until M2 verifies it and the API marks it available.
+  const usable = modes.filter((m) => m.available);
 
   return (
     <section className="panel-section trip" aria-labelledby="trip-heading">
@@ -248,25 +250,13 @@ export default function TripControls(props: TripControlsProps) {
       <fieldset className="mode-picker">
         <legend>Travel mode</legend>
         <div className="mode-options">
-          {modes.map((m) => (
-            <label key={m.mode} className="mode-option" data-disabled={!m.available || undefined}>
-              <input
-                type="radio"
-                name="mode"
-                value={m.mode}
-                checked={mode === m.mode}
-                disabled={!m.available}
-                onChange={() => props.onMode(m.mode)}
-              />
+          {usable.map((m) => (
+            <label key={m.mode} className="mode-option">
+              <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} onChange={() => props.onMode(m.mode)} />
               <span>{MODE_NAME[m.mode]}</span>
             </label>
           ))}
         </div>
-        {unavailable.map((m) => (
-          <p key={m.mode} className="mode-note">
-            {MODE_NAME[m.mode]} isn&rsquo;t available yet.
-          </p>
-        ))}
       </fieldset>
 
       <div className="trip-actions">

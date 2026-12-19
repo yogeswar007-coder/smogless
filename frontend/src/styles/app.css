@@ -239,6 +239,16 @@ button {
   align-items: flex-start;
 }
 
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.status-actions .button {
+  text-decoration: none;
+}
+
 .status-error {
   color: var(--danger);
   font-weight: 650;

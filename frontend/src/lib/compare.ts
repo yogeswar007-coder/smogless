@@ -22,7 +22,13 @@ export function routeRole(routeId: string, option: DepartureOption | undefined):
   const isLowest = option.lowest_dose_route_id === routeId;
   if (isFastest && isLowest) return "both";
   if (isFastest) return "fastest";
-  if (isLowest) return "lower";
+  if (isLowest) {
+    // Only call it "Less pollution" when that's measurably true: under SIMILAR_PCT is a tie,
+    // and without a fastest-route estimate there's nothing to compare against.
+    const fastest = option.fastest_route_id ? scoreFor(option, option.fastest_route_id) : null;
+    const pct = reductionPct(fastest, scoreFor(option, routeId));
+    return pct !== null && pct >= SIMILAR_PCT ? "lower" : "alternative";
+  }
   return "alternative";
 }
 
@@ -181,12 +187,12 @@ export function vsFastest(
   score: RouteScore | null,
   fastest: RouteScore | null,
   titled = false,
-): { text: string; better: boolean } | null {
+): { text: string; tone: "better" | "worse" | "same" } | null {
   const pct = reductionPct(fastest, score);
   if (pct === null) return null;
-  if (Math.abs(pct) < SIMILAR_PCT) return { text: titled ? "About the same as the fastest" : "About the same pollution", better: false };
-  if (pct > 0) return { text: titled ? `${formatPct(pct)} less than the fastest` : `${formatPct(pct)} less pollution`, better: true };
-  return { text: `${formatPct(-pct)} more pollution`, better: false };
+  if (Math.abs(pct) < SIMILAR_PCT) return { text: titled ? "About the same as the fastest" : "About the same to breathe", tone: "same" };
+  if (pct > 0) return { text: titled ? `Breathe ${formatPct(pct)} less than on the fastest` : `Breathe ${formatPct(pct)} less`, tone: "better" };
+  return { text: `Breathe ${formatPct(-pct)} more`, tone: "worse" };
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +212,10 @@ export function formatPct(pct: number): string {
 export function recommendedRouteId(summary: SlotSummary): string | null {
   switch (summary.kind) {
     case "different":
-      return summary.lowest.route.route_id;
+      // A tie, or no baseline to compare with: the fastest is the honest suggestion.
+      return summary.reductionPct !== null && summary.reductionPct >= SIMILAR_PCT
+        ? summary.lowest.route.route_id
+        : summary.fastest.route.route_id;
     case "same_route":
       return summary.best.route.route_id;
     case "single_route":
@@ -247,13 +256,13 @@ export function subline(summary: SlotSummary): string | null {
       return "There isn't enough air data, so routes are sorted by time.";
     case "same_route":
       return summary.missingCount > 0
-        ? "It also has the least pollution of the routes we could check."
-        : "It also has the least pollution.";
+        ? "You'd also breathe the least pollution on it, of the routes we could check."
+        : "You'd also breathe the least pollution on it.";
     case "different": {
       if (summary.reductionPct === null) return "One route has no estimate, so routes are sorted by time.";
-      if (summary.reductionPct < SIMILAR_PCT) return "Pollution is about the same on every route.";
+      if (summary.reductionPct < SIMILAR_PCT) return "You'd breathe about the same pollution on every route.";
       const minutes = Math.round(summary.detourS / 60);
-      return `${formatPct(summary.reductionPct)} less pollution, ${minutes > 0 ? `${minutes} min longer` : "same time"}.`;
+      return `Breathe ${formatPct(summary.reductionPct)} less pollution, ${minutes > 0 ? `${minutes} min longer` : "same time"}.`;
     }
   }
 }
@@ -267,7 +276,7 @@ export function coverageNote(summary: SlotSummary): string | null {
 /** The strip's hint about a better time, or null. */
 export function departureNote(best: BestDeparture | null): string | null {
   if (!best) return null;
-  return `Leave at ${formatTimeIST(best.departureUtc)} for ${formatPct(best.lowerByPct)} less`;
+  return `Leave at ${formatTimeIST(best.departureUtc)} to breathe ${formatPct(best.lowerByPct)} less`;
 }
 
 /** The running pace the server assumed, if it says (assumptions.run_speed_km_h). Never guessed. */

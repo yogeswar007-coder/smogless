@@ -259,7 +259,19 @@ def compare(q, log):
     log["incomplete_slots"] = sum(o["incomplete"] for o in options)
     public = [{k: r[k] for k in ("route_id", "geometry", "distance_m", "duration_s")} for r in routes]
     return dict(metadata(bundle), routes=public, route_provenance=source, options=options,
-                assumptions=s.get("assumptions", {}).get(mode, {}))
+                assumptions=assumptions_for(s, mode))
+
+
+def assumptions_for(snapshot, mode):
+    """M1's mode assumptions, plus M2's running pace so the UI can state it.
+
+    Synthetic fixtures carry typed-in durations, so the pace is only stated
+    for data whose run times the router actually computed."""
+    result = dict(snapshot.get("assumptions", {}).get(mode, {}))
+    if mode == "run" and snapshot.get("data_mode") != "synthetic":
+        from routing.segments import configured_run_speed_kmh
+        result["run_speed_km_h"] = configured_run_speed_kmh()
+    return result
 
 
 def health():

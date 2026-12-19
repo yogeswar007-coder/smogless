@@ -39,9 +39,11 @@ Browsers hide non-standard response headers from cross-origin JavaScript unless 
 ```
 The frontend already reads both. Until then a 429 says "Wait a few seconds" instead of the exact wait.
 
-### 5. Pass the running pace through
+### 5. Running pace: done in this push, please review
 
-When M2's router lands, include `assumptions.run_speed_km_h` in `/v1/compare`. The UI quotes it ("Running times assume an easy 8 km/h pace.") and drops the number if it's missing. Your synthetic fixture's run times are already 8 km/h.
+`backend/api/service.py` now builds the compare `assumptions` with `assumptions_for(snapshot, mode)`. That's M1's mode assumptions, plus `run_speed_km_h` from M2's `routing.segments.configured_run_speed_kmh()` (8.0 unless `RUN_SPEED_KMH` is set), for run mode on non-synthetic data. `test_air_integration` asserts it, and `docs/openapi.json` documents it.
+
+**Checked end to end on 19 Dec** with real keys in `.env`: `local.py ingest` loaded 15 live stations. A live `/v1/compare` (India Gate → Lodhi Garden, run, 2026-12-20) returned 3 real ORS routes, 24 scored departures and `run_speed_km_h: 8.0`. The frontend showed it with no console errors, as did a comparison of two arbitrary map points.
 
 ### 6. Python version: done in this push, please review
 

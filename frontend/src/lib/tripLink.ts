@@ -19,6 +19,8 @@ export interface TripLink {
   data: DataMode | null;
   /** M3's synthetic test scenario, passed through to /v1/compare. */
   scenario: string | null;
+  /** Which recorded replay to open (?data=recorded&replay=<id>). */
+  replay: string | null;
 }
 
 const MODES: Mode[] = ["walk", "run", "cycle"];
@@ -46,6 +48,7 @@ export function parseTripLink(search: string): TripLink {
     end: parsePlace(q.get("end")),
     mode: MODES.includes(mode as Mode) ? (mode as Mode) : null,
     at: at && /^\d{2}:\d{2}$/.test(at) ? at : null,
+    replay: q.get("replay") || null,
     data: DATA_MODES.includes(data as DataMode) ? (data as DataMode) : null,
     scenario: q.get("scenario"),
   };

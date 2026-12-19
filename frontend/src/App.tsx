@@ -7,10 +7,11 @@ import type { ContextResponse, DataMode, Landmark, LonLat, Mode } from "./api/ty
 import { ApiError, compare, getContext, usingFixtures } from "./api/client";
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
-import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
+import { formatDateIST, formatTimeIST } from "./lib/format";
+import { pickTripDate } from "./lib/tripDate";
 import { parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
-import TripControls from "./components/TripControls";
+import TripControls, { endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
 import AirFooter from "./components/AirFooter";
 
@@ -81,17 +82,20 @@ export default function App() {
   /** Departure time from the link, applied once results arrive. */
   const pendingAt = useRef<string | null>(LINK.at);
   const requestCounter = useRef(0);
-  /** True while the user reopens the trip form over existing results. */
-  const [editingTrip, setEditingTrip] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
 
   const loadContext = useCallback((signal?: AbortSignal) => {
     dispatch({ type: "context_loading" });
-    getContext({ data_mode: DATA_MODE }, signal)
+    getContext({ data_mode: DATA_MODE, ...(DATA_MODE === "recorded" && LINK.replay ? { replay_id: LINK.replay } : {}) }, signal)
       .then((data) => dispatch({ type: "context_loaded", data }))
       .catch((err: unknown) => {
         if (signal?.aborted) return;
-        const message = err instanceof ApiError ? err.message : "Something went wrong while loading air-quality data.";
+        const message =
+          err instanceof ApiError && err.kind === "no_snapshot"
+            ? "There's no live air data right now."
+            : err instanceof ApiError
+              ? err.message
+              : "Something went wrong while loading air-quality data.";
         dispatch({ type: "context_failed", message });
       });
   }, []);
@@ -116,12 +120,18 @@ export default function App() {
     const controller = new AbortController();
     inFlight.current = controller;
     const requestId = ++requestCounter.current;
-    setEditingTrip(false);
     dispatch({ type: "compare_started", requestId });
+    // Live data: the next morning that's wholly ahead of the latest reading and inside the forecast.
+    const trip = pickTripDate(context);
+    if ("problem" in trip) {
+      dispatch({ type: "compare_failed", requestId, error: new ApiError("no_snapshot", trip.problem) });
+      return;
+    }
+    const replay = context.data_mode === "recorded" && context.replay ? { replay_id: context.replay.replay_id } : {};
     // M3's test scenarios only exist for synthetic data on the real API.
     const scenario = !usingFixtures && context.data_mode === "synthetic" && LINK.scenario ? { scenario: LINK.scenario } : {};
     compare(
-      { start, end, mode, date_local: isoDateIST(context.anchor_utc), data_mode: context.data_mode, ...scenario },
+      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, ...scenario, ...replay },
       controller.signal,
     )
       .then((data) => dispatch({ type: "compare_succeeded", requestId, data }))
@@ -200,7 +210,6 @@ export default function App() {
   /** Remove one pin. Results for the old trip are cleared, and the map waits for a new point. */
   const removeEndpoint = (which: Which) => {
     cancelInFlight();
-    setEditingTrip(false);
     dispatch({ type: "endpoint_cleared", which });
   };
 
@@ -319,9 +328,16 @@ export default function App() {
           <div className="panel-section status" role="alert">
             <p className="status-error">{state.context.message}</p>
             <p>Air-quality data is needed before routes can be compared.</p>
-            <button type="button" className="button button-secondary" onClick={() => loadContext()}>
-              Try again
-            </button>
+            <div className="status-actions">
+              <button type="button" className="button button-secondary" onClick={() => loadContext()}>
+                Try again
+              </button>
+              {DATA_MODE !== "synthetic" && (
+                <a className="button button-secondary" href="?data=synthetic">
+                  Use demo data instead
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -337,8 +353,12 @@ export default function App() {
               notice={state.notice}
               comparing={state.compare.status === "loading"}
               showIntro={showIntro}
-              collapsed={(state.compare.status === "ready" || state.compare.status === "loading") && !editingTrip}
-              onExpand={() => setEditingTrip(true)}
+              collapsed={state.compare.status === "ready" || state.compare.status === "loading"}
+              onChangeTrip={() => {
+                // A new trip starts clean: both pins and the old results go; Walk/Run stays.
+                cancelInFlight();
+                dispatch({ type: "trip_cleared" });
+              }}
               demoTrip={demoTrip}
               onDemoTrip={runDemoTrip}
               onPick={(which) => dispatch({ type: "picking_set", which })}
@@ -367,6 +387,7 @@ export default function App() {
               onSlot={(slot) => dispatch({ type: "slot_set", slot })}
               canUseDemo={!!demoTrip && !onDemoTrip}
               mode={state.mode}
+              tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
               center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
               onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
               onRetry={compareCurrent}

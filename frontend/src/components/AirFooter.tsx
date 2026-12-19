@@ -1,7 +1,9 @@
 /**
- * The bottom of the panel: how bad the air is today in one line, any
- * caveats once, and a "How we estimate" link that opens a short dialog with
- * the method, how accurate it is, and the sources.
+ * The bottom of the panel: how bad the air is today in one line, the demo
+ * notice when it applies, and a "How we estimate" link that opens a short
+ * dialog with the method, how accurate it is, the data's own notes and the
+ * sources. The data's notes (e.g. "CAMS global is a regional model") are
+ * true but technical, so they live in the dialog, not in the panel.
  *
  * Every number comes from the context or compare payload; a sentence whose
  * number is missing is left out, never filled in.
@@ -11,7 +13,7 @@ import { useRef } from "react";
 import type { CompareResponse, ContextResponse } from "../api/types";
 import { formatDateIST, formatTimeIST } from "../lib/format";
 import AirBand from "./AirBand";
-import { testedOn, typicalErrorPct } from "../lib/aqi";
+import { validationSentence } from "../lib/aqi";
 import { runPaceNote } from "../lib/compare";
 
 interface AirFooterProps {
@@ -51,8 +53,7 @@ export default function AirFooter({ context, results }: AirFooterProps) {
   const readings = context.stations.map((s) => s.pm25_ug_m3).filter((v): v is number => v !== null);
   const typical = medianReading(readings);
   const synthetic = context.data_mode === "synthetic";
-  const errorPct = context.validation ? typicalErrorPct(context.validation) : null;
-  const tested = context.validation ? testedOn(context.validation) : null;
+  const tested = context.validation ? validationSentence(context.validation) : null;
 
   // Each caveat once. The synthetic one is said in our words, here and in the header badge.
   const caveats = [...new Set([...context.warnings, ...(results?.warnings ?? [])])].filter(
@@ -67,21 +68,15 @@ export default function AirFooter({ context, results }: AirFooterProps) {
             <AirBand pm25={typical} showValue={false} /> air {partOfDay(context.anchor_utc)}
           </span>
           <span className="air-footer-source">
-            From {readings.length} air {readings.length === 1 ? "station" : "stations"} {when(context)}.
+            Hourly {readings.length === 1 ? "reading" : "readings"} from {readings.length} air{" "}
+            {readings.length === 1 ? "station" : "stations"} {when(context)}.
           </span>
         </p>
       ) : (
         <p className="air-footer-now">No air station readings right now.</p>
       )}
 
-      {(synthetic || caveats.length > 0) && (
-        <ul className="air-footer-caveats">
-          {synthetic && <li>Demo data: the air numbers are made up to show how it works.</li>}
-          {caveats.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      )}
+      {synthetic && <p className="air-footer-caveats">Demo data: the air numbers are made up to show how it works.</p>}
 
       <button type="button" className="air-footer-link" onClick={() => dialog.current?.showModal()}>
         How we estimate
@@ -103,15 +98,30 @@ export default function AirFooter({ context, results }: AirFooterProps) {
           <p>
             We split each route into short stretches and estimate the pollution on each one from nearby air stations,
             for the time you&rsquo;d reach it. Then we add it up for how hard you&rsquo;re breathing and for how long.
+            Every percentage you see compares this estimate of the PM2.5 you&rsquo;d breathe in.
           </p>
           <p>
-            {errorPct !== null
-              ? `To test this, we hid one air station at a time and estimated its reading from the others. We were usually within about ${Math.round(errorPct)}% of the real reading${tested ? ` (readings from ${tested})` : ""}.`
+            {tested
+              ? `To test the air estimates, we hid one air station at a time and estimated its reading from the others. ${tested} This checks background PM2.5 at stations, not the air on a particular street.`
               : "We haven't tested these estimates against real stations yet."}
-            {synthetic && errorPct !== null && " (This test uses the demo data too.)"}
+            {synthetic && tested && " (This test uses the demo data too.)"}
           </p>
           {results?.assumptions.run_speed_km_h != null && <p>{runPaceNote(results)}</p>}
-          <p>Air levels use India&rsquo;s AQI bands for PM2.5. This compares routes; it isn&rsquo;t medical advice.</p>
+          <p>
+            Air levels (Good to Severe) use India&rsquo;s AQI bands for PM2.5. Officially they apply to 24-hour
+            averages; we apply them to hourly readings as a rough guide. This compares routes; it isn&rsquo;t medical
+            advice.
+          </p>
+          {caveats.length > 0 && (
+            <div className="about-notes">
+              <h3 className="about-notes-title">Notes on this data</h3>
+              <ul>
+                {caveats.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="about-sources">
             Data from{" "}
             {context.sources.map((s, i) => (

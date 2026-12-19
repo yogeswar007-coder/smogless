@@ -25,6 +25,8 @@ interface TimeStripProps {
   center: [number, number];
   /** "Leave at 07:30 for 9% less", or null when the selected time is already best. */
   advice: { text: string; slot: number } | null;
+  /** The morning these times are on: "today", "tomorrow" or "Fri, 18 Dec". */
+  morning: string;
   onSlot: (slot: number) => void;
 }
 
@@ -58,7 +60,7 @@ function sunrisePosition(times: Date[], center: [number, number]): { at: Date; s
   return { at: rise, share: (index + 0.5) / times.length };
 }
 
-export default function TimeStrip({ data, slot, changes, bestSlot, center, advice, onSlot }: TimeStripProps) {
+export default function TimeStrip({ data, slot, changes, bestSlot, center, advice, morning, onSlot }: TimeStripProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const times = data.options.map((o) => new Date(o.departure_utc));
   const sunrise = sunrisePosition(times, center);
@@ -85,7 +87,7 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
       <div className="time-strip-head">
         <div>
           <h3 id="time-strip-label" className="time-strip-title">
-            When to leave
+            When to leave {morning === "today" || morning === "tomorrow" ? morning : `on ${morning}`}
           </h3>
           <p className="time-strip-key">
             Pollution you&rsquo;d breathe, compared with leaving at {formatTimeIST(data.options[slot]?.departure_utc ?? "")}

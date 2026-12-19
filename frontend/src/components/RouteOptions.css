@@ -82,6 +82,11 @@
   font-weight: 600;
 }
 
+.route-option-same {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
 .route-option-none {
   color: var(--ink-muted);
 }

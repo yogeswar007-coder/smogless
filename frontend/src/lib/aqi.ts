@@ -46,17 +46,23 @@ export function bandRange(values: number[]): string | null {
   return low.key === high.key ? low.label : `${low.label} to ${high.label.toLowerCase()}`;
 }
 
+/** Up to two decimals, as M1 reports them: 34.37, 45.86, 12.5. */
+const plain = (n: number) => String(Number(n.toFixed(2)));
+
 /**
- * M1's station hold-out error as a share of a typical reading ("within about
- * 23%"), which means something to anyone; "MAE 34.4 µg/m³" does not.
- * Null when the report has no error or no usable rows.
+ * M1's station hold-out test in plain words, with its real units and sample
+ * count. We deliberately don't turn the error into a percentage: MAE divided
+ * by the mean reading is a normalized statistic, and it does not mean single
+ * estimates are "usually within" that share (M1, idw-v2 handoff).
  */
-export function typicalErrorPct(report: ValidationReport): number | null {
-  if (report.mae_ug_m3 == null || !Array.isArray(report.rows)) return null;
-  const observed = report.rows.map((r) => r.observed).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-  if (observed.length === 0) return null;
-  const mean = observed.reduce((a, b) => a + b, 0) / observed.length;
-  return mean > 0 ? (100 * report.mae_ug_m3) / mean : null;
+export function validationSentence(report: ValidationReport): string | null {
+  if (report.mae_ug_m3 == null || !(report.sample_count > 0)) return null;
+  const rmse = report.rmse_ug_m3 != null ? ` (RMSE ${plain(report.rmse_ug_m3)} µg/m³)` : "";
+  const when = testedOn(report);
+  return (
+    `Across ${report.sample_count} station-hours${when ? ` from ${when}` : ""}, the estimate was off by ` +
+    `${plain(report.mae_ug_m3)} µg/m³ on average${rmse}.`
+  );
 }
 
 /** "17 Dec 2026" or "16 Dec 2026 to 17 Dec 2026": the days the stations were tested on, in IST; null if unknown. */

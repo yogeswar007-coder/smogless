@@ -198,7 +198,7 @@
       "Comparison":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["routes","route_provenance","options","assumptions"],"properties":{
         "routes":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Route"}},
         "route_provenance":{"type":"string"},"options":{"type":"array","minItems":8,"maxItems":8,"items":{"$ref":"#/components/schemas/Option"}},
-        "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"}}}
+        "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"},"run_speed_km_h":{"type":"number","description":"Running pace used for run durations (router setting). Run mode on live and recorded data only."}}}
       }}]}
     }
   }

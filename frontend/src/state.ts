@@ -10,6 +10,7 @@
  */
 import type { ApiError } from "./api/client";
 import type { CompareResponse, ContextResponse, LonLat, Mode } from "./api/types";
+import { recommendedRouteId, summarizeSlot } from "./lib/compare";
 
 export interface Endpoint {
   coord: LonLat;
@@ -127,12 +128,15 @@ export function reducer(state: State, action: Action): State {
       return { ...state, compare: { status: "loading", requestId: action.requestId }, notice: null, picking: null };
     case "compare_succeeded": {
       if (!isCurrent(state, action.requestId)) return state;
-      const first = action.data.options[0];
+      const slot = Math.min(state.slot, Math.max(action.data.options.length - 1, 0));
+      const first = action.data.options[slot];
       return {
         ...state,
         compare: { status: "ready", requestId: action.requestId, data: action.data },
-        slot: Math.min(state.slot, Math.max(action.data.options.length - 1, 0)),
-        selectedRouteId: first?.lowest_dose_route_id ?? first?.fastest_route_id ?? action.data.routes[0]?.route_id ?? null,
+        slot,
+        // Start on the route the headline suggests (a tie under 2% suggests the fastest).
+        selectedRouteId:
+          recommendedRouteId(summarizeSlot(action.data, slot)) ?? first?.fastest_route_id ?? action.data.routes[0]?.route_id ?? null,
       };
     }
     case "compare_failed":

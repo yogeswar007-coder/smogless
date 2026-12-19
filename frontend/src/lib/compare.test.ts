@@ -6,6 +6,7 @@ import {
   departureNote,
   formatMinutes,
   headline,
+  recommendedRouteId,
   reductionPct,
   routeRole,
   runPaceNote,
@@ -72,14 +73,28 @@ describe("reductionPct (README formula)", () => {
 });
 
 describe("routeRole", () => {
-  const opt = option(T0, [], "a", "b");
   it("labels fastest, lower and alternatives", () => {
+    const opt = option(T0, [score("a", 200), score("b", 150), score("c", 210)], "a", "b");
     expect(routeRole("a", opt)).toBe("fastest");
     expect(routeRole("b", opt)).toBe("lower");
     expect(routeRole("c", opt)).toBe("alternative");
   });
   it("merges into 'both' when one route wins both", () => {
-    expect(routeRole("a", option(T0, [], "a", "a"))).toBe("both");
+    expect(routeRole("a", option(T0, [score("a", 150)], "a", "a"))).toBe("both");
+  });
+  it("doesn't call a route 'Less pollution' for a tie under 2% (seen on live data)", () => {
+    expect(routeRole("b", option(T0, [score("a", 200), score("b", 198)], "a", "b"))).toBe("alternative");
+  });
+  it("doesn't call a route 'Less pollution' when the fastest has no estimate", () => {
+    expect(routeRole("b", option(T0, [score("a", null), score("b", 150)], "a", "b"))).toBe("alternative");
+  });
+});
+
+describe("recommendedRouteId", () => {
+  const two = (b: number | null) => summarizeSlot(payload([route("a", 1200), route("b", 1300)], [option(T0, [score("a", 200), score("b", b)], "a", "b")]), 0);
+  it("suggests the less polluted route only when it's measurably less", () => {
+    expect(recommendedRouteId(two(150))).toBe("b");
+    expect(recommendedRouteId(two(198))).toBe("a");
   });
 });
 
@@ -92,12 +107,12 @@ describe("summarizeSlot + headline + subline", () => {
     expect(s.detourS).toBe(240);
     expect(s.reductionPct).toBeCloseTo(15);
     expect(headline(s)).toBe("Take the less polluted route");
-    expect(subline(s)).toBe("15% less pollution, 4 min longer.");
+    expect(subline(s)).toBe("Breathe 15% less pollution, 4 min longer.");
   });
 
   it("zero detour says same time", () => {
     const data = payload([route("a", 1200), route("b", 1200)], [option(T0, [score("a", 200), score("b", 150)], "a", "b")]);
-    expect(subline(summarizeSlot(data, 0))).toBe("25% less pollution, same time.");
+    expect(subline(summarizeSlot(data, 0))).toBe("Breathe 25% less pollution, same time.");
   });
 
   it("same winner tells you to take the fastest", () => {
@@ -105,7 +120,7 @@ describe("summarizeSlot + headline + subline", () => {
     const s = summarizeSlot(data, 0);
     expect(s.kind).toBe("same_route");
     expect(headline(s)).toBe("Take the fastest route");
-    expect(subline(s)).toBe("It also has the least pollution.");
+    expect(subline(s)).toBe("You'd also breathe the least pollution on it.");
   });
 
   it("single route never manufactures an improvement", () => {
@@ -139,7 +154,7 @@ describe("summarizeSlot + headline + subline", () => {
       [route("a", 1200), route("b", 1300), route("c", 1500)],
       [option(T0, [score("a", 150), score("b", 160), score("c", null)], "a", "a")],
     );
-    expect(subline(summarizeSlot(data, 0))).toBe("It also has the least pollution of the routes we could check.");
+    expect(subline(summarizeSlot(data, 0))).toBe("You'd also breathe the least pollution on it, of the routes we could check.");
     const diff = payload(
       [route("a", 1200), route("b", 1300), route("c", 1500)],
       [option(T0, [score("a", 200), score("b", 160), score("c", null)], "a", "b")],
@@ -151,18 +166,18 @@ describe("summarizeSlot + headline + subline", () => {
     const data = payload([route("a", 1200), route("b", 1260)], [option(T0, [score("a", 200), score("b", 198)], "a", "b")]);
     const s = summarizeSlot(data, 0);
     expect(headline(s)).toBe("Take the fastest route");
-    expect(subline(s)).toBe("Pollution is about the same on every route.");
+    expect(subline(s)).toBe("You'd breathe about the same pollution on every route.");
   });
 });
 
 describe("vsFastest (one comparison per card)", () => {
   it("says less or more, rounded, against the fastest", () => {
-    expect(vsFastest(score("b", 170), score("a", 200))).toEqual({ text: "15% less pollution", better: true });
-    expect(vsFastest(score("c", 274), score("a", 200))).toEqual({ text: "37% more pollution", better: false });
-    expect(vsFastest(score("d", 199), score("a", 200))?.text).toBe("About the same pollution");
+    expect(vsFastest(score("b", 170), score("a", 200))).toEqual({ text: "Breathe 15% less", tone: "better" });
+    expect(vsFastest(score("c", 274), score("a", 200))).toEqual({ text: "Breathe 37% more", tone: "worse" });
+    expect(vsFastest(score("d", 199), score("a", 200))?.text).toBe("About the same to breathe");
   });
   it("doesn't repeat 'pollution' on the card already named for it", () => {
-    expect(vsFastest(score("b", 170), score("a", 200), true)?.text).toBe("15% less than the fastest");
+    expect(vsFastest(score("b", 170), score("a", 200), true)?.text).toBe("Breathe 15% less than on the fastest");
   });
   it("says nothing when either estimate is missing", () => {
     expect(vsFastest(score("b", null), score("a", 200))).toBeNull();
@@ -206,7 +221,7 @@ describe("bestDepartureFor", () => {
     const best = bestDepartureFor(data, "a", 1);
     expect(best?.slot).toBe(2);
     expect(best?.lowerByPct).toBeCloseTo((100 * 50) / 220);
-    expect(departureNote(best)).toBe("Leave at 07:00 for 23% less");
+    expect(departureNote(best)).toBe("Leave at 07:00 to breathe 23% less");
   });
 
   it("returns null when the selected slot is already the best", () => {

@@ -172,6 +172,10 @@ export interface ContextResponse {
   landmarks: Landmark[];
   demo_trip: { start_id: string; end_id: string; mode: Mode } | null;
   replays: ReplayInfo[];
+  /** [first, last] hour of the air forecast, UTC. Live trips must fit inside it. */
+  coverage_utc: [string, string] | null;
+  /** Present for a recorded replay: the morning it covers. */
+  replay: { replay_id: string; date_local: string } | null;
   stations: Station[];
   validation: ValidationReport | null;
   sources: Source[];

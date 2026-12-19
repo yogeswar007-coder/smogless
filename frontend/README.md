@@ -41,6 +41,8 @@ The address bar always holds the current trip, so a link reopens the same compar
 | `?fixture=different` | Fixtures | Two routes where the lower-PM2.5 route is not the fastest |
 | `?fixture=single-route`, `missing-scores`, `partial-coverage` | Fixtures | The edge cases |
 | `?fixture=error-503`, `error-429`, `error-network` | Fixtures | The error screens |
+| `?data=live` | API | Live air data. The trip date is the next morning that's fully ahead of the latest reading. |
+| `?data=recorded&replay=<id>` | API | A recorded replay, on its own date |
 | `&scenario=single`, `partial`, `unavailable`, `no_routes`, `quota` | M3's API, synthetic data | M3's test scenarios |
 
 ## Checks

@@ -65,7 +65,7 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
                       <span className="route-option-none">No pollution estimate</span>
                     ) : (
                       compare && (
-                        <span className={compare.better ? "route-option-better" : "route-option-worse"}>{compare.text}</span>
+                        <span className={`route-option-${compare.tone}`}>{compare.text}</span>
                       )
                     )}
                     <span className="route-option-distance">{formatDistance(route.distance_m)}</span>

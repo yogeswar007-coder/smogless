@@ -6,26 +6,25 @@ From M4 (frontend), 19 Dec 2026, checked against `main` at `854efc5` (your idw-v
 
 | On screen | Comes from | Rule the frontend applies |
 |---|---|---|
-| "9% less pollution" on route cards and in the headline | `scores[].dose_ug` per route | README formula against the fastest route. Under 2% apart is called "about the same". |
+| "Breathe 9% less pollution" in the headline, "Breathe 10% more" on cards | `scores[].dose_ug` per route | README formula against the fastest route. Under 2% apart is a tie everywhere: never labelled "Less pollution", never suggested over the fastest. "How we estimate" says every percentage compares estimated PM2.5 breathed in. |
 | "When to leave" strip (−7%, +3%, Best) | `dose_ug` for one route across the 8 departures | Each time is compared with the time the user picked. The lowest dose is marked "Best". |
 | "Very poor air this morning" (footer) | Median of `stations[].pm25_ug_m3` in `/v1/context` | CPCB PM2.5 bands, value rounded first: Good ≤30, Satisfactory ≤60, Moderate ≤90, Poor ≤120, Very poor ≤250, Severe above. |
 | Station markers on the map | `stations[]` (value, time, coordinates) | Same bands, shown as a colour strip next to the number. |
 | "Rough estimate, few air stations nearby" | `scores[].quality == "limited"` | Shown on the card, or once under the headline if every route is limited. |
 | "No pollution estimate" | `dose_ug: null` or `quality: "unavailable"` | Never shown as 0. If the fastest route has no dose, no percentage is calculated. |
-| "We were usually within about N% of the real reading (readings from …)" in "How we estimate" | `validation` in `/v1/context` | `mae_ug_m3 ÷ mean(rows[].observed) × 100`, dates from `time_range_utc`. `validation: null` shows "We haven't tested these estimates against real stations yet." |
+| "Across 244 station-hours from …, the estimate was off by 34.37 µg/m³ on average (RMSE 45.86 µg/m³). This checks background PM2.5 at stations, not the air on a particular street." | `validation` in `/v1/context`: `sample_count`, `mae_ug_m3`, `rmse_ug_m3`, `time_range_utc` | Shown exactly as reported; no percentage. `validation: null` shows "We haven't tested these estimates against real stations yet." |
+| "Very poor air this morning / Hourly readings from 15 air stations" | stations | The dialog says the AQI bands officially apply to 24-hour averages and are used on hourly readings as a rough guide. |
 
 Users never see µg or µg/m³ in the panel, only percentages and bands, so your units only need to be consistent, not pretty.
 
 ## What I need from you, most important first
 
-1. **Your idw-v2 validation report works as is.** I pulled `854efc5` and tested the frontend against a report in exactly the shape `backend/air/validate.py` writes. The frontend reads three fields:
-   - `mae_ug_m3`
-   - `rows[].observed`, for the typical reading that the error is divided by
-   - `time_range_utc`, for the dates shown
-
-   The dialog says: "To test this, we hid one air station at a time and estimated its reading from the others. We were usually within about N% of the real reading (readings from 17 Dec 2026)." That labels it as a station-level test, as your handoff asks. Please keep those three fields stable, and tell me if `rows` ever stops meaning held-out predictions.
-
-   I chose not to add the observed-against-predicted scatter plot your handoff suggests. User testing on our side found charts too heavy for ordinary users, so the result is one plain sentence with dates. If judges want the chart, it's easy to add back inside "How we estimate".
+1. **Done from your 19 Dec handoff (please check the wording):**
+   - **Departure date.** Live mode now asks for the first morning that's wholly after `anchor_utc` and inside `coverage_utc`, with room for a 2-hour trip. Your 16:00 IST case picks the next day. If the forecast is too short, it says so instead of sending the request. The strip shows the morning ("When to leave tomorrow"). Recorded mode uses `replay.date_local` and sends `replay_id` on both requests.
+   - **Accuracy.** The "within about N%" line is gone. The dialog quotes `mae_ug_m3`, `rmse_ug_m3`, `sample_count` and the dates from `time_range_utc` as reported.
+   - **Labels.** Percentages read as pollution breathed in. AQI bands carry the 24-hour caveat. Your data's own warnings appear under "Notes on this data" in the dialog.
+   - **Checked on real data, 19 Dec:** your live ingest gave 15 stations (37–132 µg/m³). A real ORS comparison of India Gate → Lodhi Garden for 20 Dec scored all 24 route-departures. The fastest route was also the least polluted, every route was "limited", and 06:00 was the lowest time.
+   - **Still missing on M4's machine:** `station_validation_v2.json`. The backend warns "The configured historical validation report is unavailable", so the live dialog says "not tested yet" until the file from your handoff zip is in `.local/air-feasibility/`.
 
 2. **Your rule for `quality: "limited"`.** The demo fixtures use "furthest point of the route more than 2 km from a station". Tell me your real threshold and I'll match the wording.
 

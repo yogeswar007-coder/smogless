@@ -26,6 +26,7 @@ import {
 } from "../lib/compare";
 import { formatTimeIST } from "../lib/format";
 import { googleMapsDirectionsUrl } from "../lib/tripLink";
+import { morningLabel } from "../lib/tripDate";
 import RouteOptions from "./RouteOptions";
 import TimeStrip from "./TimeStrip";
 
@@ -37,6 +38,8 @@ interface RouteComparisonProps {
   /** [lon, lat] of the pilot zone, for daylight on the time strip. */
   center: [number, number];
   mode: Mode;
+  /** "India Gate to Lodhi Garden", for the shared message. */
+  tripName: string;
   onSlot: (slot: number) => void;
   onSelectRoute: (routeId: string) => void;
   onRetry: () => void;
@@ -73,6 +76,16 @@ const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" |
   malformed: { title: "We couldn't read the results.", action: "retry", hint: "Try again in a moment." },
   unknown: { title: "Something went wrong while comparing routes.", action: "retry", hint: "Try again in a moment." },
 };
+
+/**
+ * What a friend reads in WhatsApp, before opening the link:
+ * "India Gate to Lodhi Garden, running tomorrow at 06:00: Take the fastest route. You'd also breathe…"
+ */
+export function shareMessage(trip: string, mode: Mode, morning: string, time: string, head: string, why: string | null): string {
+  const doing = { walk: "walking", run: "running", cycle: "cycling" }[mode];
+  const when = morning === "today" || morning === "tomorrow" ? `${morning} at ${time}` : `on ${morning} at ${time}`;
+  return `${trip}, ${doing} ${when}: ${head}.${why ? ` ${why}` : ""}`;
+}
 
 // ---------------------------------------------------------------------------
 // After choosing: go, or send it to someone
@@ -223,6 +236,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
           bestSlot={times.bestSlot}
           center={props.center}
           advice={best && adviceText ? { text: adviceText, slot: best.slot } : null}
+          morning={morningLabel(data.options[0]!.departure_utc)}
           onSlot={props.onSlot}
         />
       )}
@@ -253,7 +267,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
         minutes={formatMinutes(data.routes.find((r) => r.route_id === stripRouteId)?.duration_s ?? 0)}
         paceNote={runPaceNote(data)}
         mode={props.mode}
-        shareText={`${headline(summary)}, leaving at ${formatTimeIST(option.departure_utc)}.${why ? ` ${why}` : ""}`}
+        shareText={shareMessage(props.tripName, props.mode, morningLabel(option.departure_utc), formatTimeIST(option.departure_utc), headline(summary), why)}
       />
     </section>
   );

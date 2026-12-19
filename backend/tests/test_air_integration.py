@@ -40,6 +40,8 @@ class AirApiIntegrationTests(unittest.TestCase):
         self.assertEqual(len(body["routes"]), 2)
         self.assertEqual(len(body["options"]), 8)
         self.assertEqual(body["assumptions"]["breathing_rate_l_min"], 50)
+        # M2's running pace is passed on so the frontend can state it.
+        self.assertEqual(body["assumptions"]["run_speed_km_h"], 8.0)
         routes = {route["route_id"]: route for route in standin.get_candidate_routes(query["start"], query["end"], query["mode"])}
         for option in body["options"]:
             for score in option["scores"]:
