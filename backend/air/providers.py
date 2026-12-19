@@ -24,6 +24,10 @@ MIN_HOURLY_COVERAGE = 75
 UNIT = "µg/m³"
 
 
+class InsufficientStationCoverage(ValueError):
+    """No recent completed hour has enough distinct usable monitoring sites."""
+
+
 def utc(value: str) -> datetime:
     timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if timestamp.utcoffset() != timedelta(0):
@@ -155,12 +159,15 @@ def normalize_hours(station: dict[str, Any], rows: list[dict[str, Any]]) -> list
     return observations
 
 
-def fetch_station_hours(station: dict[str, Any], start: datetime, end: datetime, key: str) -> list[dict[str, Any]]:
-    rows = openaq_rows(f"sensors/{station['sensor_id']}/hours",
+def fetch_station_hours(station: dict[str, Any], start: datetime, end: datetime, key: str,
+                        *, on_demand: bool = False) -> list[dict[str, Any]]:
+    endpoint = "measurements/hourly" if on_demand else "hours"
+    path = f"sensors/{station['sensor_id']}/{endpoint}"
+    rows = openaq_rows(path,
                        {"datetime_from": iso(start), "datetime_to": iso(end)}, key)
     observations = normalize_hours(station, rows)
     for observation in observations:
-        observation["source_request"] = {"url": f"{OPENAQ_URL}/sensors/{station['sensor_id']}/hours",
+        observation["source_request"] = {"url": f"{OPENAQ_URL}/{path}",
                                          "datetime_from": iso(start), "datetime_to": iso(end)}
     return observations
 
@@ -179,7 +186,7 @@ def select_anchor(observations: list[dict[str, Any]], fetched_at: datetime) -> t
         distinct = distinct_monitor_locations(list(groups[end].values()))
         if len(distinct) >= MIN_STATIONS:
             return end, sorted(distinct, key=lambda row: row["station_id"])
-    raise ValueError("No aligned recent hour with at least three distinct PM2.5 monitoring sites")
+    raise InsufficientStationCoverage("No aligned recent hour with at least three distinct PM2.5 monitoring sites")
 
 
 def forecast_parameters() -> dict[str, Any]:
@@ -249,13 +256,26 @@ def fetch_snapshot() -> dict[str, Any]:
     if not key:
         raise ValueError("OPENAQ_API_KEY is not configured")
     now = datetime.now(timezone.utc)
-    observations = []
-    for station in monitor_sensors(discover_stations(key)):
-        last = station["location_last_utc"]
-        if last and now - utc(last) <= MAX_AGE:
-            observations.extend(fetch_station_hours(station, now - timedelta(hours=5), now, key))
+    start = now - timedelta(hours=5)
+    stations = [station for station in monitor_sensors(discover_stations(key))
+                if station["location_last_utc"]
+                and timedelta(0) <= now - utc(station["location_last_utc"]) <= MAX_AGE]
+    observations = [row for station in stations for row in fetch_station_hours(station, start, now, key)]
     forecast = fetch_forecast()
-    snapshot = assemble_snapshot(observations, forecast, datetime.now(timezone.utc))
+    # OpenAQ's materialized hourly data may lag behind the source measurements.
+    # Ask for the equivalent on-demand aggregate only when the first pass lacks
+    # a usable cohort. Keep one consistent aggregation source per snapshot.
+    on_demand = False
+    try:
+        snapshot = assemble_snapshot(observations, forecast, datetime.now(timezone.utc))
+    except InsufficientStationCoverage:
+        on_demand = True
+        observations = [row for station in stations
+                        for row in fetch_station_hours(station, start, now, key, on_demand=True)]
+        snapshot = assemble_snapshot(observations, forecast, datetime.now(timezone.utc))
+    snapshot["provenance"]["station_hour_endpoint"] = "measurements/hourly" if on_demand else "hours"
+    if on_demand:
+        snapshot["warnings"].append("Precomputed hourly observations lacked recent coverage; OpenAQ on-demand hourly aggregates were used.")
     report_path = os.environ.get("AIR_VALIDATION_REPORT_PATH")
     if report_path:
         try:

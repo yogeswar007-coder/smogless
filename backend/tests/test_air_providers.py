@@ -102,6 +102,39 @@ class AirProviderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "OPENAQ_API_KEY"):
                 providers.fetch_snapshot()
 
+    def test_on_demand_fallback_retains_quality_and_source_provenance(self):
+        stations = [dict(self.station, station_id=str(i), sensor_id=i, lon=77.21 + i * .005,
+                         location_last_utc="2026-12-18T12:30:00Z") for i in range(1, 5)]
+        stale = dict(self.hour, period={"datetimeFrom": {"utc": "2026-12-18T09:30:00Z"},
+                                       "datetimeTo": {"utc": "2026-12-18T10:30:00Z"}})
+
+        def rows(path, params, key):
+            if path.endswith("/measurements/hourly"):
+                return [dict(self.hour, coverage={"percentCoverage": 50})] if path.startswith("sensors/4/") else [self.hour]
+            return [stale]
+
+        with patch.dict("os.environ", {"OPENAQ_API_KEY": "test-key", "AIR_VALIDATION_REPORT_PATH": ""}), \
+                patch.object(providers, "discover_stations", return_value=[]), \
+                patch.object(providers, "monitor_sensors", return_value=stations), \
+                patch.object(providers, "openaq_rows", side_effect=rows) as request, \
+                patch.object(providers, "fetch_forecast", return_value=self.forecast), \
+                patch.object(providers, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = self.now
+            snapshot = providers.fetch_snapshot()
+            self.assertEqual(request.call_count, 8)
+            self.assertEqual(snapshot["anchor_utc"], "2026-12-18T12:30:00Z")
+            self.assertEqual([s["station_id"] for s in snapshot["stations"]], ["1", "2", "3"])
+            self.assertEqual(snapshot["provenance"]["station_hour_endpoint"], "measurements/hourly")
+            self.assertTrue(all(s["source_request"]["url"].endswith("/measurements/hourly") for s in snapshot["stations"]))
+            self.assertTrue(any("on-demand" in warning for warning in snapshot["warnings"]))
+            with patch("api.service.time.time", return_value=self.now.timestamp()):
+                validate_snapshot(snapshot, "live")
+            # Both endpoints failing to provide a usable cohort must fail closed.
+            request.side_effect = None
+            request.return_value = [stale]
+            with self.assertRaises(providers.InsufficientStationCoverage):
+                providers.fetch_snapshot()
+
     def test_refresh_attaches_only_compatible_validation_report(self):
         row = providers.normalize_hours(self.station, [self.hour])[0]
         observations = [dict(row, station_id=str(i), lon=77.21 + i * .005) for i in range(3)]
@@ -114,12 +147,15 @@ class AirProviderTests(unittest.TestCase):
             with patch.dict("os.environ", {"OPENAQ_API_KEY": "test-key", "AIR_VALIDATION_REPORT_PATH": str(path)}), \
                     patch.object(providers, "discover_stations", return_value=[]), \
                     patch.object(providers, "monitor_sensors", return_value=[dict(self.station, location_last_utc=self.hour["period"]["datetimeTo"]["utc"])]), \
-                    patch.object(providers, "fetch_station_hours", return_value=observations), \
+                    patch.object(providers, "fetch_station_hours", return_value=observations) as hours, \
                     patch.object(providers, "fetch_forecast", return_value=self.forecast), \
                     patch.object(providers, "datetime", wraps=datetime) as clock:
                 clock.now.return_value = self.now
                 snapshot = providers.fetch_snapshot()
                 self.assertEqual(snapshot["validation"], report)
+                self.assertEqual(snapshot["provenance"]["station_hour_endpoint"], "hours")
+                self.assertEqual(hours.call_count, 1)
+                self.assertNotIn("on_demand", hours.call_args.kwargs)
                 path.write_text(json.dumps(dict(report, model_version="idw-v1")))
                 snapshot = providers.fetch_snapshot()
                 self.assertNotIn("validation", snapshot)

@@ -22,6 +22,8 @@ Turn sparse measurements and regional hourly forecasts into honest, reproducible
 
 Use [OpenAQ](https://docs.openaq.org/api) / [locations](https://docs.openaq.org/resources/locations) / [measurements](https://docs.openaq.org/resources/measurements), [Open-Meteo hourly air quality](https://open-meteo.com/en/docs/air-quality-api). M3 owns credentials and scheduling in production; you own pure fetch/parse functions and testable model.
 
+Live ingestion first requests OpenAQ's precomputed hourly averages. If no valid aligned cohort exists, it tries hourly aggregation directly from upstream measurements through `/measurements/hourly`. This uses the same three-hour age limit, 75% minimum hourly completeness, flag checks, station deduplication and forecast anchoring. Track the aggregation source in the snapshot and keep the original measurement interval. Both endpoints must be treated as potentially unavailable.
+
 ### 2. Spatial background model
 For point x and nearby station values Ci, use distance in metres (Haversine or local projected metric):
 
