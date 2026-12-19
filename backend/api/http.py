@@ -4,7 +4,7 @@ import time
 import uuid
 from .adapters import Problem
 from .cache import encode
-from .service import compare, context, health, places
+from .service import compare, context, health, places, reverse_place
 
 
 # Never use a caller-supplied path as a log field or metric key.
@@ -12,6 +12,7 @@ OPERATIONS = {
     ("GET", "/v1/context"): "context",
     ("GET", "/v1/replays"): "replays",
     ("GET", "/v1/places"): "places",
+    ("GET", "/v1/places/reverse"): "places_reverse",
     ("POST", "/v1/compare"): "compare",
 }
 
@@ -58,6 +59,8 @@ def handler(event, runtime=None, *, monitor=None):
                 result = context(event.get("queryStringParameters") or {}, log)
             elif operation == "places":
                 result = places(event.get("queryStringParameters") or {}, log)
+            elif operation == "places_reverse":
+                result = reverse_place(event.get("queryStringParameters") or {}, log)
             elif operation == "compare":
                 try:
                     raw = event.get("body") or ""

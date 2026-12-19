@@ -54,3 +54,11 @@ export function matchingLandmarks(query: string, landmarks: Landmark[]): Landmar
   const q = query.trim().toLowerCase();
   return q ? landmarks.filter((l) => l.name.toLowerCase().includes(q)) : landmarks;
 }
+
+/** A pin's address in a field-sized form: "Khan Market Road, Lodhi Estate". */
+export function pinLabel(place: Pick<Place, "name" | "address">): string {
+  const { title } = placeLabel(place);
+  // The first locality after the title, skipping bare house numbers like "5".
+  const locality = parts(place.address).find((p) => !same(p, title) && !/^\d+[a-z]?$/i.test(p) && !same(p, "India"));
+  return locality ? `${title}, ${locality}` : title;
+}

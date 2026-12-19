@@ -4,12 +4,12 @@
  */
 import { Component, useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { ContextResponse, DataMode, Landmark, LonLat, Mode, Place } from "./api/types";
-import { ApiError, compare, getContext, usingFixtures } from "./api/client";
+import { ApiError, compare, getContext, reversePlace, usingFixtures } from "./api/client";
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST } from "./lib/format";
 import { pickTripDate } from "./lib/tripDate";
-import { placeLabel } from "./lib/places";
+import { pinLabel, placeLabel } from "./lib/places";
 import { parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
@@ -235,6 +235,35 @@ export default function App() {
     const landmark = landmarkById(context, landmarkId);
     if (landmark) trySetEndpoint(which, { coord: landmark.coord, landmarkId });
   };
+
+  /**
+   * A pin dropped on the map, dragged, or set from GPS gets its street address,
+   * like ride apps show. Asked once the pin has stayed put for a moment; a
+   * failed lookup just leaves "Dropped pin".
+   */
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const controller = new AbortController();
+    for (const which of ["start", "end"] as const) {
+      const endpoint = state[which];
+      if (!endpoint || endpoint.landmarkId !== null || endpoint.name) continue;
+      const coord = endpoint.coord;
+      timers.push(
+        setTimeout(() => {
+          reversePlace(coord, controller.signal)
+            .then((place) => {
+              if (place) dispatch({ type: "endpoint_named", which, coord, name: pinLabel(place) });
+            })
+            .catch(() => {});
+        }, 400),
+      );
+    }
+    return () => {
+      timers.forEach(clearTimeout);
+      controller.abort();
+    };
+    // Re-run only when a pin moves, is replaced, or gets its name.
+  }, [state.start?.coord, state.end?.coord, state.start?.name, state.end?.name]);
 
   /** An address from search: keep its name so the panel and share text say "Hauz Khas Village", not "Dropped pin". */
   const handlePlace = (which: Which, place: Place) => {

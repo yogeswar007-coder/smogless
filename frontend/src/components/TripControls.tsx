@@ -61,6 +61,14 @@ function CrosshairIcon() {
   );
 }
 
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      <path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function SwapIcon() {
   return (
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
@@ -360,24 +368,29 @@ export default function TripControls(props: TripControlsProps) {
   const { landmarks, modes, start, end, mode, picking, notice, comparing, showIntro, demoTrip } = props;
 
   if (props.collapsed) {
+    const from = endpointName(start, landmarks);
+    const to = endpointName(end, landmarks);
+    // Like a ride app once you've picked: the trip is one card, and tapping it goes back to editing.
     return (
       <section className="panel-section trip-compact" aria-label="Your trip">
-        <div className="trip-compact-text">
-          <p className="trip-compact-route">
-            <span className="trip-compact-place">
-              <span className="trip-compact-glyph" data-which="start" aria-hidden="true" />
-              {endpointName(start, landmarks)}
+        <button
+          type="button"
+          className="trip-card"
+          onClick={props.onChangeTrip}
+          aria-label={`Change trip: ${from} to ${to}, ${MODE_VERB[mode]}`}
+        >
+          <span className="trip-card-back" aria-hidden="true">
+            <BackIcon />
+          </span>
+          <span className="trip-card-places">
+            <span className="trip-card-place" data-which="start">
+              <span className="trip-card-name">{from}</span>
             </span>
-            <span className="trip-compact-to">to</span>
-            <span className="trip-compact-place">
-              <span className="trip-compact-glyph" data-which="end" aria-hidden="true" />
-              {endpointName(end, landmarks)}
+            <span className="trip-card-place" data-which="end">
+              <span className="trip-card-name">{to}</span>
             </span>
-          </p>
-          <p className="trip-compact-mode">{MODE_GERUND[mode]}</p>
-        </div>
-        <button type="button" className="button button-secondary trip-compact-edit" onClick={props.onChangeTrip}>
-          Change trip
+          </span>
+          <span className="trip-card-mode">{MODE_GERUND[mode]}</span>
         </button>
       </section>
     );

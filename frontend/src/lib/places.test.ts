@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distinctPlaces, matchingLandmarks, placeLabel } from "./places";
+import { distinctPlaces, matchingLandmarks, pinLabel, placeLabel } from "./places";
 import type { Place } from "../api/types";
 
 // Real shapes returned by GET /v1/places?q=Khan Market on 20 Dec 2026.
@@ -68,5 +68,17 @@ describe("matchingLandmarks", () => {
 
   it("returns every preset place when nothing is typed", () => {
     expect(matchingLandmarks("  ", landmarks)).toHaveLength(2);
+  });
+});
+
+describe("pinLabel", () => {
+  it("gives a street and locality for a dropped pin", () => {
+    const address = "Khan Market Road, Lodhi Estate, Delhi 110003, India";
+    expect(pinLabel({ name: address, address })).toBe("Khan Market Road, Lodhi Estate");
+  });
+
+  it("skips a bare house number (real answer for a pin at India Gate)", () => {
+    const address = "Delhi High Court, 5, India Gate, New Delhi 110001, India";
+    expect(pinLabel({ name: address, address })).toBe("Delhi High Court, India Gate");
   });
 });

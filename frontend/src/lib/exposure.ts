@@ -86,3 +86,41 @@ export function niceTicks(min: number, max: number): number[] {
   } while (ticks[ticks.length - 1]! < hi - 1e-9);
   return ticks;
 }
+
+// ---------------------------------------------------------------------------
+// Plain-language comparisons for "What this means for you"
+// ---------------------------------------------------------------------------
+
+/**
+ * Air an adult breathes sitting still, L/min. Typical resting values are
+ * 6–8; the higher end keeps the comparison below from overstating.
+ */
+export const RESTING_L_MIN = 8;
+
+/** WHO 2021 air quality guideline for PM2.5, 24-hour mean, µg/m³. */
+export const WHO_DAILY_PM25 = 15;
+
+/** Minutes sitting outside in the same air that would take in the same PM2.5. */
+export function sittingMinutes(tripMinutes: number, litresPerMinute: number): number {
+  return (tripMinutes * litresPerMinute) / RESTING_L_MIN;
+}
+
+const QUARTERS = ["", "¼", "½", "¾"];
+
+/** "40 min", "about 1 hour", "2½ hours": rounded to what a person would say. */
+export function formatSitting(minutes: number): string {
+  if (minutes < 55) return `${Math.max(5, Math.round(minutes / 5) * 5)} min`;
+  const quarters = Math.round(minutes / 15);
+  const whole = Math.floor(quarters / 4);
+  const part = QUARTERS[quarters % 4];
+  if (whole === 1 && !part) return "1 hour";
+  return `${whole === 0 ? "" : whole}${part} hours`;
+}
+
+/** How many times the WHO daily guideline this average is, or null when within it. */
+export function whoMultiple(meanPm25: number): number | null {
+  if (meanPm25 <= WHO_DAILY_PM25) return null;
+  const x = meanPm25 / WHO_DAILY_PM25;
+  // Whole numbers read naturally ("about 10×"); keep one decimal only for small multiples.
+  return x < 3 ? Math.round(x * 10) / 10 : Math.round(x);
+}

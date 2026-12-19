@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompareResponse, Route, RouteScore } from "../api/types";
 import walk from "../fixtures/synthetic-compare-walk.json";
-import { doseFormula, doseSeries, formatDose, niceTicks, qualityNote } from "./exposure";
+import { doseFormula, doseSeries, formatDose, formatSitting, niceTicks, qualityNote, sittingMinutes, whoMultiple } from "./exposure";
 
 const data = walk as unknown as CompareResponse;
 
@@ -98,5 +98,28 @@ describe("niceTicks", () => {
     const t = niceTicks(100, 100);
     expect(t[0]).toBeLessThan(100);
     expect(t[t.length - 1]).toBeGreaterThan(100);
+  });
+});
+
+describe("plain-language comparisons", () => {
+  it("turns a 24 min run at 50 L/min into 2½ hours sitting", () => {
+    expect(formatSitting(sittingMinutes(24, 50))).toBe("2½ hours");
+  });
+
+  it("rounds a 78 min walk at 20 L/min to 3¼ hours", () => {
+    expect(formatSitting(sittingMinutes(78, 20))).toBe("3¼ hours");
+  });
+
+  it("keeps short and one-hour values natural", () => {
+    expect(formatSitting(42)).toBe("40 min");
+    expect(formatSitting(61)).toBe("1 hour");
+    expect(formatSitting(50)).toBe("50 min");
+  });
+
+  it("compares with the WHO daily guideline", () => {
+    expect(whoMultiple(197)).toBe(13);
+    expect(whoMultiple(40)).toBe(2.7);
+    expect(whoMultiple(144)).toBe(10);
+    expect(whoMultiple(12)).toBeNull();
   });
 });

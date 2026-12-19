@@ -237,3 +237,64 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- "What this means for you": the plain rows ---------- */
+
+.exposure-plain {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+
+.exposure-plain > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  column-gap: var(--s3);
+  font-size: var(--text-sm);
+}
+
+.exposure-plain dt {
+  color: var(--ink-muted);
+}
+
+.exposure-plain dd {
+  margin: 0;
+}
+
+.exposure-plain strong {
+  font-weight: 700;
+}
+
+.exposure-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: baseline;
+}
+
+/* The modelling, folded away for anyone who wants to check it. */
+.exposure-more summary {
+  width: fit-content;
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.exposure-more summary:hover {
+  color: var(--ink);
+}
+
+.exposure-more[open] summary {
+  margin-bottom: var(--s3);
+}
+
+@media (max-width: 480px) {
+  .exposure-plain > div {
+    grid-template-columns: 1fr;
+  }
+}

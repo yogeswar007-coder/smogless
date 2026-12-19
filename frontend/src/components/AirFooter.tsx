@@ -15,6 +15,8 @@ import { formatDateIST, formatTimeIST } from "../lib/format";
 import AirBand from "./AirBand";
 import { validationSentence } from "../lib/aqi";
 import { runPaceNote } from "../lib/compare";
+import { RESTING_L_MIN, WHO_DAILY_PM25 } from "../lib/exposure";
+import { usingFixtures } from "../api/client";
 
 interface AirFooterProps {
   context: ContextResponse;
@@ -106,7 +108,19 @@ export default function AirFooter({ context, results }: AirFooterProps) {
               : "We haven't tested these estimates against real stations yet."}
             {synthetic && tested && " (This test uses the demo data too.)"}
           </p>
+          {context.data_mode === "live" && (
+            <p>
+              Morning times are a forecast: we start from the latest station readings and follow the CAMS regional air
+              forecast forward, hour by hour.
+            </p>
+          )}
           {results?.assumptions.run_speed_km_h != null && <p>{runPaceNote(results)}</p>}
+          <p>
+            &ldquo;Like sitting outside&rdquo; compares the air you breathe on the move
+            {results ? ` (about ${results.assumptions.breathing_rate_l_min} litres a minute)` : ""} with about{" "}
+            {RESTING_L_MIN} litres a minute sitting still, in the same air. The WHO guideline is the World Health
+            Organization&rsquo;s 2021 limit for PM2.5 averaged over a day, {WHO_DAILY_PM25} µg/m³.
+          </p>
           <p>
             Air levels (Good to Severe) use India&rsquo;s AQI bands for PM2.5. Officially they apply to 24-hour
             averages; we apply them to hourly readings as a rough guide. This compares routes; it isn&rsquo;t medical
@@ -136,6 +150,7 @@ export default function AirFooter({ context, results }: AirFooterProps) {
                 {i < context.sources.length - 2 ? ", " : i === context.sources.length - 2 ? " and " : "."}
               </span>
             ))}
+            {!usingFixtures && " Place search and pin addresses from Amazon Location Service."}
           </p>
           <form method="dialog">
             <button type="submit" className="button button-primary about-close">

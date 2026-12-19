@@ -1,14 +1,15 @@
 /**
- * "The numbers for this route": the modelling behind the answer, for anyone
- * who wants to check it. A small chart of the dose at each departure time,
- * how the dose adds up, how close the air stations are, how rough the
- * estimate is, and how the model scored when tested against real stations.
+ * "What this means for you": the route's numbers in terms a person cares
+ * about (hours of sitting outside, the WHO guideline, how sure we are), a
+ * small chart of the dose at each departure time, and, folded away, the
+ * modelling behind it for anyone who wants to check: how the dose adds up,
+ * station distances, data quality and tested accuracy.
  */
 import "./ExposureDetails.css";
 import type { CompareResponse, ValidationReport } from "../api/types";
 import { ROLE_LABEL, routeRole } from "../lib/compare";
-import { doseFormula, doseSeries, formatDose, niceTicks, qualityNote } from "../lib/exposure";
-import { testedOn } from "../lib/aqi";
+import { WHO_DAILY_PM25, doseFormula, doseSeries, formatDose, formatSitting, niceTicks, qualityNote, sittingMinutes, whoMultiple } from "../lib/exposure";
+import { pm25Band, testedOn } from "../lib/aqi";
 import { formatDistance, formatPm25, formatTimeIST } from "../lib/format";
 
 interface ExposureDetailsProps {
@@ -143,84 +144,131 @@ export default function ExposureDetails({ data, slot, routeId, validation, onSlo
   const baseline =
     tested?.baseline_mae_ug_m3 != null && /nearest/i.test(tested.baseline_method ?? "") ? tested.baseline_mae_ug_m3 : null;
 
+  const mean = score?.mean_pm25_ug_m3 ?? null;
+  const band = pm25Band(mean);
+  const times = mean !== null ? whoMultiple(mean) : null;
+  const sitting = formula ? formatSitting(sittingMinutes(formula.minutes, formula.litresPerMinute)) : null;
+  const sure = quality.label === "Good" ? "Good estimate." : quality.label === "Rough" ? "Rough estimate." : "No estimate.";
+  const sureWhy =
+    quality.label === "Good"
+      ? "Air stations are close to every part of this route."
+      : quality.label === "Rough"
+        ? quality.text
+        : "There aren't enough air stations near this route.";
+
   return (
     <section className="exposure" aria-labelledby="exposure-title">
       <div className="exposure-head">
         <h3 id="exposure-title" className="exposure-title">
-          The numbers for this route
+          What this means for you
         </h3>
         <p className="exposure-for">
           {name}, leaving at {formatTimeIST(option.departure_utc)}
         </p>
       </div>
 
-      <DoseChart data={data} routeId={routeId} slot={slot} role={role} onSlot={onSlot} />
-
-      <dl className="exposure-facts">
-        {formula && (
+      <dl className="exposure-plain">
+        {formula && sitting && (
           <div>
-            <dt>How it adds up</dt>
-            <dd className="exposure-formula">
-              <span>{formatPm25(formula.meanPm25)} average</span>
-              <span aria-hidden="true">×</span>
-              <span>{Math.round(formula.minutes)} min</span>
-              <span aria-hidden="true">×</span>
-              <span>{doing}</span>
-              <span aria-hidden="true">≈</span>
-              <strong>{formatDose(formula.dose)} breathed in</strong>
-            </dd>
-          </div>
-        )}
-
-        {near !== null && (
-          <div>
-            <dt>Nearest air station</dt>
+            <dt>Like sitting outside for</dt>
             <dd>
-              {far !== null && formatDistance(far) !== formatDistance(near)
-                ? `Every stretch is within ${formatDistance(far)} of one; the closest is ${formatDistance(near)} away.`
-                : `${formatDistance(near)} away.`}
+              <strong>About {sitting}.</strong> In {Math.round(formula.minutes)} minutes on the move you breathe as much
+              air, and the smog in it, as you would sitting outside that long.
             </dd>
           </div>
         )}
-
+        {band && mean !== null && (
+          <div>
+            <dt>Air on this route</dt>
+            <dd>
+              <span className="exposure-swatch" style={{ background: band.color }} aria-hidden="true" />
+              <strong>{band.label}</strong>
+              {times !== null
+                ? `, about ${times}× the WHO daily guideline (${WHO_DAILY_PM25} µg/m³).`
+                : `, within the WHO daily guideline (${WHO_DAILY_PM25} µg/m³).`}
+            </dd>
+          </div>
+        )}
         <div>
-          <dt>Data quality</dt>
+          <dt>How sure we are</dt>
           <dd>
-            <span className="exposure-quality" data-quality={quality.label}>
-              {quality.label}
-            </span>{" "}
-            {quality.text}
-          </dd>
-        </div>
-
-        <div>
-          <dt>Tested accuracy</dt>
-          <dd>
-            {tested ? (
-              <>
-                <span className="exposure-scores">
-                  <span>
-                    <strong>{plain(tested.mae_ug_m3!)} µg/m³</strong> average error (MAE)
-                  </span>
-                  {tested.rmse_ug_m3 != null && (
-                    <span>
-                      <strong>{plain(tested.rmse_ug_m3)} µg/m³</strong> RMSE
-                    </span>
-                  )}
-                </span>
-                <span className="exposure-method">
-                  We hid one air station at a time and estimated it from the others: {tested.sample_count} station-hours
-                  {when ? `, ${when}` : ""}.
-                  {baseline !== null && ` Copying the nearest station instead was off by ${plain(baseline)} µg/m³.`}
-                  {data.data_mode === "synthetic" && " These are demo figures."}
-                </span>
-              </>
-            ) : (
-              "Not tested against real stations yet."
-            )}
+            <strong>{sure}</strong> {sureWhy}
+            {tested && ` Tested against real air stations, it's usually within ${plain(tested.mae_ug_m3!)} µg/m³.`}
           </dd>
         </div>
       </dl>
+
+      <DoseChart data={data} routeId={routeId} slot={slot} role={role} onSlot={onSlot} />
+
+      {/* The modelling, folded away: for judges, teammates and anyone who wants to check. */}
+      <details className="exposure-more">
+        <summary>How we worked this out</summary>
+        <dl className="exposure-facts">
+          {formula && (
+            <div>
+              <dt>How it adds up</dt>
+              <dd className="exposure-formula">
+                <span>{formatPm25(formula.meanPm25)} average</span>
+                <span aria-hidden="true">×</span>
+                <span>{Math.round(formula.minutes)} min</span>
+                <span aria-hidden="true">×</span>
+                <span>{doing}</span>
+                <span aria-hidden="true">≈</span>
+                <strong>{formatDose(formula.dose)} breathed in</strong>
+              </dd>
+            </div>
+          )}
+
+          {near !== null && (
+            <div>
+              <dt>Nearest air station</dt>
+              <dd>
+                {far !== null && formatDistance(far) !== formatDistance(near)
+                  ? `Every stretch is within ${formatDistance(far)} of one; the closest is ${formatDistance(near)} away.`
+                  : `${formatDistance(near)} away.`}
+              </dd>
+            </div>
+          )}
+
+          <div>
+            <dt>Data quality</dt>
+            <dd>
+              <span className="exposure-quality" data-quality={quality.label}>
+                {quality.label}
+              </span>{" "}
+              {quality.text}
+            </dd>
+          </div>
+
+          <div>
+            <dt>Tested accuracy</dt>
+            <dd>
+              {tested ? (
+                <>
+                  <span className="exposure-scores">
+                    <span>
+                      <strong>{plain(tested.mae_ug_m3!)} µg/m³</strong> average error (MAE)
+                    </span>
+                    {tested.rmse_ug_m3 != null && (
+                      <span>
+                        <strong>{plain(tested.rmse_ug_m3)} µg/m³</strong> RMSE
+                      </span>
+                    )}
+                  </span>
+                  <span className="exposure-method">
+                    We hid one air station at a time and estimated it from the others: {tested.sample_count} station-hours
+                    {when ? `, ${when}` : ""}.
+                    {baseline !== null && ` Copying the nearest station instead was off by ${plain(baseline)} µg/m³.`}
+                    {data.data_mode === "synthetic" && " These are demo figures."}
+                  </span>
+                </>
+              ) : (
+                "Not tested against real stations yet."
+              )}
+            </dd>
+          </div>
+        </dl>
+      </details>
     </section>
   );
 }

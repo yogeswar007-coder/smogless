@@ -55,6 +55,7 @@ export type Action =
   | { type: "picking_set"; which: Which | null }
   | { type: "endpoint_set"; which: Which; endpoint: Endpoint }
   | { type: "endpoint_cleared"; which: Which }
+  | { type: "endpoint_named"; which: Which; coord: LonLat; name: string }
   | { type: "endpoints_swapped" }
   | { type: "trip_cleared" }
   | { type: "trip_set"; start: Endpoint; end: Endpoint; mode: Mode }
@@ -108,6 +109,12 @@ export function reducer(state: State, action: Action): State {
       const start = action.which === "start" ? action.endpoint : state.start;
       const end = action.which === "end" ? action.endpoint : state.end;
       return { ...state, ...RESET_RESULTS, start, end, picking: nextPicking(start, end) };
+    }
+    case "endpoint_named": {
+      // A looked-up address only labels the pin: results stay, and it is dropped if the pin moved meanwhile.
+      const current = state[action.which];
+      if (!current || current.coord[0] !== action.coord[0] || current.coord[1] !== action.coord[1]) return state;
+      return { ...state, [action.which]: { ...current, name: action.name } };
     }
     case "endpoint_cleared": {
       const start = action.which === "start" ? null : state.start;

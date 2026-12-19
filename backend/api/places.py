@@ -1,4 +1,4 @@
-"""Amazon Location Service Places V2 (geo-places:SearchText) adapter."""
+"""Amazon Location Service Places V2 adapter: SearchText (typed search) and ReverseGeocode (a pin's address)."""
 
 from __future__ import annotations
 
@@ -158,15 +158,21 @@ def _create_client(region: str):
 def _call_search_text(text: str, bbox: list[float], max_results: int, region: str, client=None) -> list[dict]:
     if client is None:
         client = _create_client(region)
+    response = _provider_call(lambda: client.search_text(
+        QueryText=text,
+        MaxResults=max_results,
+        Filter={
+            "BoundingBox": bbox,
+            "IncludeCountries": ["IND"],
+        },
+    ))
+    return parse_search_text_response(response, max_results=max_results)
+
+
+def _provider_call(call):
+    """Run one Amazon Location request, mapping its failures to API problems."""
     try:
-        response = client.search_text(
-            QueryText=text,
-            MaxResults=max_results,
-            Filter={
-                "BoundingBox": bbox,
-                "IncludeCountries": ["IND"],
-            },
-        )
+        return call()
     except Problem:
         raise
     except Exception as exc:
@@ -182,7 +188,6 @@ def _call_search_text(text: str, bbox: list[float], max_results: int, region: st
             if code == "ValidationException":
                 raise Problem(400, "query", "Search query was not accepted.") from exc
         raise Problem(502, "provider", "Place search provider failed.") from exc
-    return parse_search_text_response(response, max_results=max_results)
 
 
 def search_places(
@@ -237,3 +242,80 @@ def search_places(
         results = lookup()
     log["result_count"] = len(results)
     return {"places": results}
+
+
+# ---------------------------------------------------------------------------
+# Reverse geocoding: the address of a dropped pin
+# ---------------------------------------------------------------------------
+
+REVERSE_PRECISION = 4  # ~11 m: pins this close share one cached answer.
+
+
+def validate_point(query: dict | None, bbox: list[float]) -> tuple[float, float]:
+    """Parse lon/lat and require them inside the search area. Errors never echo the input."""
+    try:
+        lon = float((query or {}).get("lon"))
+        lat = float((query or {}).get("lat"))
+    except (TypeError, ValueError):
+        raise Problem(400, "coordinates", "Provide lon and lat as numbers.") from None
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise Problem(400, "coordinates", "Provide lon and lat as numbers.")
+    west, south, east, north = bbox
+    if not (west <= lon <= east and south <= lat <= north):
+        raise Problem(400, "coordinates", "That point is outside the area we cover.")
+    return round(lon, REVERSE_PRECISION), round(lat, REVERSE_PRECISION)
+
+
+def reverse_cache_key(lon: float, lat: float, region: str) -> str:
+    """Hashed like search keys, so stored keys never reveal where someone dropped a pin."""
+    identity = [lon, lat, region, "geo-places-reverse-geocode-v1"]
+    return "PLACE#" + hashlib.sha256(_encode(identity).encode("utf-8")).hexdigest()
+
+
+def _call_reverse_geocode(lon: float, lat: float, region: str, client=None) -> list[dict]:
+    if client is None:
+        client = _create_client(region)
+    response = _provider_call(lambda: client.reverse_geocode(QueryPosition=[lon, lat], MaxResults=1))
+    # ReverseGeocode result items have the same PlaceId/Title/Address/Position shape as SearchText.
+    return parse_search_text_response(response, max_results=1)
+
+
+def reverse_place(
+    query: dict | None,
+    log: dict,
+    *,
+    cache=None,
+    bounds,
+    buffer_deg: float = PLACES_BUFFER_DEG,
+    client=None,
+) -> dict:
+    """The nearest address to a point, or None. Cached for an hour under a hashed key."""
+    bbox = search_bounds(bounds, buffer_deg=buffer_deg)
+    lon, lat = validate_point(query, bbox)
+    # Privacy: never log the point or the returned address.
+    if client is None and not is_enabled():
+        raise Problem(503, "places_unavailable", "Place search is not configured.")
+    region = configured_region()
+    key = reverse_cache_key(lon, lat, region)
+
+    places = None
+    if cache is not None:
+        try:
+            cached = cache.read(key)
+            if cached is not None and _valid_cached_places(cached):
+                places = cached
+        except Exception:
+            log["places_cache_error"] = True
+    log["places_cache_hit"] = places is not None
+    if places is None:
+        import time
+
+        places = _call_reverse_geocode(lon, lat, region, client=client)
+        log["provider"] = "success"
+        if cache is not None:
+            try:
+                cache.write(key, places, expires=int(time.time()) + CACHE_TTL_S)
+            except Exception:
+                log["places_cache_error"] = True
+    log["result_count"] = len(places)
+    return {"place": places[0] if places else None}

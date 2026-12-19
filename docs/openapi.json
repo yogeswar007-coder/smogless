@@ -63,6 +63,24 @@
         }
       }
     },
+    "/v1/places/reverse": {
+      "get": {
+        "operationId": "reversePlace",
+        "summary": "The nearest address to a point (a dropped map pin)",
+        "description": "Calls Amazon Location Service Places V2 (geo-places:ReverseGeocode) server-side with IAM credentials. The point must be inside the pilot bounding box plus buffer and is rounded to 4 decimals (about 11 m). Points and addresses are never logged and cache keys are SHA-256 hashed. Returns 503 locally unless PLACES_ENABLED=true.",
+        "parameters": [
+          {"name":"lon","in":"query","required":true,"schema":{"type":"number"},"example":77.2273},
+          {"name":"lat","in":"query","required":true,"schema":{"type":"number"},"example":28.6003}
+        ],
+        "responses": {
+          "200":{"description":"The nearest address, or null when none is known","content":{"application/json":{"schema":{"type":"object","required":["place","request_id"],"properties":{"place":{"oneOf":[{"$ref":"#/components/schemas/Place"},{"type":"null"}]},"request_id":{"type":"string"}}}}}},
+          "400":{"$ref":"#/components/responses/Invalid"},
+          "429":{"$ref":"#/components/responses/RateLimited"},
+          "502":{"$ref":"#/components/responses/Dependency"},
+          "503":{"$ref":"#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/v1/places": {
       "get": {
         "operationId": "searchPlaces",

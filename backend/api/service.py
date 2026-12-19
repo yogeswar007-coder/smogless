@@ -356,6 +356,10 @@ def places(query, log):
     )
 
 
+def reverse_place(query, log):
+    return places_adapter.reverse_place(query, log, cache=cache, bounds=BOUNDS, buffer_deg=PLACES_BUFFER_DEG)
+
+
 def health():
     """Local readiness. Never call external providers or return private error details."""
     checks = {"cache": "ok", "synthetic": "ok", "live_snapshot": "missing"}

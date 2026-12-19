@@ -24,7 +24,7 @@ Parameters:
     Type: String
     Default: 'true'
     AllowedValues: ['true', 'false']
-    Description: Enable GET /v1/places via Amazon Location Service (geo-places:SearchText)
+    Description: Enable GET /v1/places and /v1/places/reverse via Amazon Location Service (geo-places SearchText, ReverseGeocode)
   OrsKey:
     Type: String
     NoEcho: true
@@ -88,6 +88,9 @@ Resources:
             - Effect: Allow
               Action: geo-places:SearchText
               Resource: !Sub 'arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default'
+            - Effect: Allow
+              Action: geo-places:ReverseGeocode
+              Resource: !Sub 'arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default'
       Events:
         Compare:
           Type: HttpApi
@@ -98,6 +101,9 @@ Resources:
         Places:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/places, Method: GET}
+        PlacesReverse:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/places/reverse, Method: GET}
         Replays:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/replays, Method: GET}

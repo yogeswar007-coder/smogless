@@ -229,6 +229,26 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
   return places;
 }
 
+/** Pin addresses already looked up, keyed by the point rounded to ~11 m (as the API rounds it). */
+const reverseCache = new Map<string, Place | null>();
+
+/**
+ * The nearest address to a dropped pin, from Amazon Location Service via
+ * GET /v1/places/reverse, or null. Fixture mode has no backend: always null,
+ * so the field keeps "Dropped pin".
+ */
+export async function reversePlace([lon, lat]: LonLat, signal?: AbortSignal): Promise<Place | null> {
+  if (usingFixtures) return null;
+  const key = `${lon.toFixed(4)},${lat.toFixed(4)}`;
+  if (reverseCache.has(key)) return reverseCache.get(key) ?? null;
+  const params = new URLSearchParams({ lon: lon.toFixed(4), lat: lat.toFixed(4) });
+  const data = await request<{ place?: Place | null }>(`/v1/places/reverse?${params}`, { method: "GET" }, signal);
+  const place = data.place && typeof data.place.name === "string" && Array.isArray(data.place.coord) ? data.place : null;
+  if (reverseCache.size >= PLACE_CACHE_SIZE) reverseCache.delete(reverseCache.keys().next().value!);
+  reverseCache.set(key, place);
+  return place;
+}
+
 // ---------------------------------------------------------------------------
 // Fixture mode
 // ---------------------------------------------------------------------------
