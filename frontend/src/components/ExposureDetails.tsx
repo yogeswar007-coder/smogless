@@ -1,6 +1,6 @@
 /**
  * "What this means for you": the route's numbers in terms a person cares
- * about (hours of sitting outside, the WHO guideline, how sure we are), a
+ * about (hours of sitting outside, the WHO guideline), a
  * small chart of the dose at each departure time, and, folded away, the
  * modelling behind it for anyone who wants to check: how the dose adds up,
  * station distances, data quality and tested accuracy.
@@ -148,13 +148,6 @@ export default function ExposureDetails({ data, slot, routeId, validation, onSlo
   const band = pm25Band(mean);
   const times = mean !== null ? whoMultiple(mean) : null;
   const sitting = formula ? formatSitting(sittingMinutes(formula.minutes, formula.litresPerMinute)) : null;
-  const sure = quality.label === "Good" ? "Good estimate." : quality.label === "Rough" ? "Rough estimate." : "No estimate.";
-  const sureWhy =
-    quality.label === "Good"
-      ? "Air stations are close to every part of this route."
-      : quality.label === "Rough"
-        ? quality.text
-        : "There aren't enough air stations near this route.";
 
   return (
     <section className="exposure" aria-labelledby="exposure-title">
@@ -189,13 +182,6 @@ export default function ExposureDetails({ data, slot, routeId, validation, onSlo
             </dd>
           </div>
         )}
-        <div>
-          <dt>How sure we are</dt>
-          <dd>
-            <strong>{sure}</strong> {sureWhy}
-            {tested && ` Tested against real air stations, it's usually within ${plain(tested.mae_ug_m3!)} µg/m³.`}
-          </dd>
-        </div>
       </dl>
 
       <DoseChart data={data} routeId={routeId} slot={slot} role={role} onSlot={onSlot} />

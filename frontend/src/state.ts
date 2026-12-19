@@ -58,6 +58,7 @@ export type Action =
   | { type: "endpoint_named"; which: Which; coord: LonLat; name: string }
   | { type: "endpoints_swapped" }
   | { type: "trip_cleared" }
+  | { type: "trip_edit" }
   | { type: "trip_set"; start: Endpoint; end: Endpoint; mode: Mode }
   | { type: "mode_set"; mode: Mode }
   | { type: "notice"; message: string | null }
@@ -123,6 +124,9 @@ export function reducer(state: State, action: Action): State {
     }
     case "endpoints_swapped":
       return { ...state, ...RESET_RESULTS, start: state.end, end: state.start, picking: null };
+    case "trip_edit":
+      // Back to the form with everything still filled in: only the old results go.
+      return { ...state, ...RESET_RESULTS, picking: null };
     case "trip_cleared":
       return { ...state, ...RESET_RESULTS, start: null, end: null, picking: null, slot: 0 };
     case "trip_set":

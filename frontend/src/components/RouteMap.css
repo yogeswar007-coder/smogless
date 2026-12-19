@@ -288,9 +288,15 @@
   border-color: var(--fastest);
 }
 
+/* Pine line with the same gold fairy-light dots as the map. */
 .legend-line[data-role="lower"],
 .legend-line[data-role="both"] {
-  border-color: var(--lower-dose);
+  height: 4px;
+  border-top: 0;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle, var(--lights) 0 1px, transparent 1.6px) 1px 0 / 7px 4px repeat-x,
+    var(--lower-dose);
 }
 
 .legend-line[data-role="alternative"] {

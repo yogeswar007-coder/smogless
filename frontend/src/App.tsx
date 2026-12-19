@@ -406,9 +406,9 @@ export default function App() {
               showIntro={showIntro}
               collapsed={state.compare.status === "ready" || state.compare.status === "loading"}
               onChangeTrip={() => {
-                // A new trip starts clean: both pins and the old results go; Walk/Run stays.
+                // Edit the trip: places and Walk/Run stay filled in, only the old results go.
                 cancelInFlight();
-                dispatch({ type: "trip_cleared" });
+                dispatch({ type: "trip_edit" });
               }}
               demoTrip={demoTrip}
               onDemoTrip={runDemoTrip}

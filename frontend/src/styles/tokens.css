@@ -31,6 +31,7 @@
   --lower-dose: #00826f;    /* less pollution: pine teal (validated vs blue for CVD) */
   --lower-dose-ink: #006a5b;/* teal for text: 6.2:1 on frost */
   --alternative: #76808d;   /* other routes */
+  --lights: #ffd166;        /* fairy-light dots on the less polluted route */
   --marigold: #d99a1e;      /* sunrise marker only */
   --caution: #8a5300;
   --caution-tint: #f6ecdc;

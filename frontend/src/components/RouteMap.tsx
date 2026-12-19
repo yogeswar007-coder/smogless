@@ -29,6 +29,7 @@ const COLOR = {
   fastest: "#1F4E9C",
   lower: "#00826F",
   alternative: "#76808D",
+  lights: "#FFD166",
   casing: "#FFFFFF",
   maskFill: "#E9ECEF",
   maskEdge: "#5A6472",
@@ -534,6 +535,25 @@ function addOverlayLayers(m: MlMap, bbox: BBox) {
       paint: {
         "line-color": ["match", ["get", "role"], "fastest", COLOR.fastest, COLOR.lower],
         "line-width": ["case", ["get", "selected"], 6.5, 4.5],
+      },
+    },
+    firstLabel,
+  );
+  // A string of warm fairy lights along the less polluted route: a quiet
+  // winter-holiday touch that stays legible (gold on pine, never red or snow).
+  // A zero-length dash with round caps draws a dot; gaps are in line widths.
+  m.addLayer(
+    {
+      id: "route-lights",
+      type: "line",
+      source: "routes",
+      filter: ["in", ["get", "role"], ["literal", ["lower", "both"]]],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": COLOR.lights,
+        "line-width": ["case", ["get", "selected"], 3.2, 2.4],
+        "line-dasharray": [0, 4],
+        "line-opacity": ["case", ["get", "selected"], 1, 0.6],
       },
     },
     firstLabel,

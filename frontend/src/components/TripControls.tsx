@@ -150,7 +150,13 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   const editing = query !== null;
-  const typed = (query ?? "").trim();
+  const current = endpoint ? endpointName(endpoint, landmarks) : "";
+  // What the box held when focused. Until the person changes it, the field is
+  // "untouched": no search runs, and a pin's address arriving late still shows.
+  const base = useRef("");
+  const keepSelection = useRef(false);
+  const untouched = editing && endpoint !== null && query === base.current;
+  const typed = untouched ? "" : (query ?? "").trim();
 
   useEffect(() => {
     if (typed.length < MIN_QUERY) {
@@ -190,7 +196,7 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
     // bbox is fixed for the session; only the typed text starts a new search.
   }, [typed]);
 
-  const suggestions: Suggestion[] = editing
+  const suggestions: Suggestion[] = editing && !untouched
     ? [
         ...matchingLandmarks(typed, landmarks).map((l) => ({
           key: `l-${l.id}`,
@@ -202,7 +208,7 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
         ...places.map((p, i) => ({ key: `p-${i}-${p.id}`, kind: "place" as const, ...placeLabel(p), place: p })),
       ]
     : [];
-  const open = editing && (suggestions.length > 0 || typed.length >= MIN_QUERY);
+  const open = editing && !untouched && (suggestions.length > 0 || typed.length >= MIN_QUERY);
 
   const close = () => {
     setQuery(null);
@@ -222,6 +228,11 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
       if (!suggestions.length) return;
       const step = e.key === "ArrowDown" ? 1 : -1;
       setActive((a) => (a + step + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter" && untouched) {
+      // Nothing changed: keep the place.
+      e.preventDefault();
+      close();
+      input.current?.blur();
     } else if (e.key === "Enter") {
       const pick = suggestions[active] ?? (typed ? suggestions[0] : undefined);
       if (pick) {
@@ -263,11 +274,27 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
           aria-controls={listId}
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           className="endpoint-search"
-          placeholder={endpoint ? endpointName(endpoint, landmarks) : picking ? "Search, or tap the map" : "Search a place or address"}
-          value={editing ? query : endpoint ? endpointName(endpoint, landmarks) : ""}
-          onFocus={() => setQuery("")}
-          onBlur={close}
+          placeholder={picking ? "Search, or tap the map" : "Search a place or address"}
+          value={editing && !untouched ? query : current}
+          onFocus={(e) => {
+            // Keep the chosen place in the box, selected: typing replaces it, leaving keeps it.
+            const box = e.currentTarget;
+            base.current = current;
+            setQuery(current);
+            box.setSelectionRange(0, box.value.length);
+            keepSelection.current = true;
+          }}
+          onMouseUp={(e) => {
+            // The click that focused the box would otherwise drop the selection.
+            if (keepSelection.current) e.preventDefault();
+            keepSelection.current = false;
+          }}
+          onBlur={() => {
+            keepSelection.current = false;
+            close();
+          }}
           onChange={(e) => {
+            keepSelection.current = false;
             setQuery(e.target.value);
             setActive(-1);
           }}
