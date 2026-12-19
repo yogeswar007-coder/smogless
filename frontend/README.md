@@ -60,7 +60,7 @@ What the unit tests pin down:
 
 ## Deploy (AWS Amplify)
 
-`amplify.yml` holds the build. Amplify reads it from the repository root, so copy it there or paste it into the console's build settings. It runs the tests before building, so a failing test never deploys. Set `VITE_API_BASE_URL` and `VITE_DATA_MODE` in Amplify's environment variables. The backend must then allow the Amplify domain as a CORS origin.
+`amplify.yml` (at the repository root, where Amplify reads it) holds the build. It runs the tests before building, so a failing test never deploys. Set `VITE_API_BASE_URL` and `VITE_DATA_MODE` in Amplify's environment variables. The backend must then allow the Amplify domain as a CORS origin.
 
 ## Where things are
 

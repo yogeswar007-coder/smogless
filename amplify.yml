@@ -1,6 +1,5 @@
 # AWS Amplify Hosting build for the BreathRoute frontend (monorepo: the app
-# lives in frontend/). Amplify reads this file from the repository root, so
-# M3 either copies it there or pastes it into Amplify > Build settings.
+# lives in frontend/). Amplify reads this file from the repository root.
 #
 # Set these in Amplify > Environment variables (they are public, never keys):
 #   VITE_API_BASE_URL  e.g. https://xxxx.execute-api.ap-south-1.amazonaws.com
