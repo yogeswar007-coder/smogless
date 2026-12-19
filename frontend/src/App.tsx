@@ -14,19 +14,29 @@ import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
 import AirFooter from "./components/AirFooter";
+import { Frost, Lights, SnowToggle, Snowfall, WinterScene, useSnowSetting } from "./components/Winter";
 
 // ---------------------------------------------------------------------------
 // Small pieces only the shell uses
 // ---------------------------------------------------------------------------
 
-function badgeText(mode: DataMode, anchorUtc: string): string {
+/** The data source, with words phones drop (in .data-badge-long) to fit beside the wordmark. */
+function badgeText(mode: DataMode, anchorUtc: string): ReactNode {
   switch (mode) {
     case "synthetic":
       return "Synthetic demo data";
     case "recorded":
-      return `Recorded replay, ${formatDateIST(anchorUtc)}`;
+      return (
+        <>
+          Recorded<span className="data-badge-long"> replay</span>, {formatDateIST(anchorUtc)}
+        </>
+      );
     case "live":
-      return `Live, measured ${formatTimeIST(anchorUtc)} IST`;
+      return (
+        <>
+          Live<span className="data-badge-long">, measured</span> {formatTimeIST(anchorUtc)} IST
+        </>
+      );
   }
 }
 
@@ -36,7 +46,8 @@ function DataBadge({ context }: { context: ContextState }) {
   return (
     <p className="data-badge" data-mode={data_mode}>
       <span className="visually-hidden">Data source: </span>
-      {badgeText(data_mode, anchor_utc)}
+      {/* One span, so the badge's flex gap doesn't split the words apart. */}
+      <span>{badgeText(data_mode, anchor_utc)}</span>
     </p>
   );
 }
@@ -77,6 +88,7 @@ const DATA_MODE: DataMode =
 
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [snow, setSnow] = useSnowSetting();
   /** False until the shared link has been applied, so we don't overwrite it first. */
   const linkApplied = useRef(false);
   /** Departure time from the link, applied once results arrive. */
@@ -314,7 +326,10 @@ export default function App() {
           <p>Breathe less smog on your morning walk or run.</p>
         </div>
         <DataBadge context={state.context} />
+        <SnowToggle on={snow} onChange={setSnow} />
+        <Lights />
       </header>
+      {snow && <Snowfall />}
 
       {/* The planner comes first in reading order and sits on the left, as in map apps people know. */}
       <aside className="app-panel" aria-label="Trip planner">
@@ -388,6 +403,7 @@ export default function App() {
               canUseDemo={!!demoTrip && !onDemoTrip}
               mode={state.mode}
               tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
+              validation={context.validation}
               center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
               onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
               onRetry={compareCurrent}
@@ -396,6 +412,7 @@ export default function App() {
             <AirFooter context={context} results={results} />
           </>
         )}
+        <WinterScene />
       </aside>
 
       <main className="app-map">
@@ -419,6 +436,7 @@ export default function App() {
             />
           </MapBoundary>
         )}
+        {context && <Frost />}
       </main>
     </div>
   );

@@ -69,14 +69,24 @@ button {
   height: 100%;
 }
 
+/* A winter night over Delhi: a few faint stars, lights strung underneath. */
 .app-header {
   grid-area: header;
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
-  gap: var(--s5);
+  gap: var(--s4);
   padding: 0 var(--s5);
-  background: var(--surface);
-  border-bottom: 1px solid var(--rule);
+  color: #fff;
+  background:
+    radial-gradient(1px 1px at 18% 30%, rgb(255 255 255 / 0.7) 50%, transparent 51%),
+    radial-gradient(1px 1px at 34% 72%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 52% 22%, rgb(255 255 255 / 0.8) 50%, transparent 51%),
+    radial-gradient(1px 1px at 67% 60%, rgb(255 255 255 / 0.5) 50%, transparent 51%),
+    radial-gradient(1px 1px at 79% 28%, rgb(255 255 255 / 0.6) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 91% 70%, rgb(255 255 255 / 0.7) 50%, transparent 51%),
+    var(--sky-night);
 }
 
 .wordmark {
@@ -106,19 +116,19 @@ button {
 }
 
 .wordmark-mark .breath-1 {
-  stroke: var(--ink);
+  stroke: #fff;
 }
 
 .wordmark-mark .breath-2 {
-  stroke: var(--lower-dose);
+  stroke: #5fd1bb;
 }
 
 .wordmark-mark .breath-3 {
-  stroke: var(--rule-strong);
+  stroke: #7d8ba0;
 }
 
 .wordmark p {
-  color: var(--ink-muted);
+  color: #b9c4d2;
   font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
@@ -133,6 +143,9 @@ button {
 
 .app-panel {
   grid-area: panel;
+  /* A column, so the winter scene can rest at the bottom when there's room. */
+  display: flex;
+  flex-direction: column;
   /* Positioned so visually hidden (absolute) children stay inside the
      scroll area instead of stretching the page. */
   position: relative;
@@ -170,16 +183,17 @@ button {
   background: currentColor;
 }
 
+/* Light tints: the badge sits on the night-sky header. */
 .data-badge[data-mode="synthetic"] {
-  color: var(--caution);
+  color: #f4c56b;
 }
 
 .data-badge[data-mode="recorded"] {
-  color: var(--ink-muted);
+  color: #c4cdd8;
 }
 
 .data-badge[data-mode="live"] {
-  color: var(--lower-dose-ink);
+  color: #6fdcc4;
 }
 
 /* ---------- Buttons ---------- */
@@ -278,6 +292,18 @@ button {
   }
 
   .wordmark p {
+    display: none;
+  }
+}
+
+/* Phones: the header holds wordmark, data badge and snow switch in 390px. */
+@media (max-width: 480px) {
+  .app-header {
+    gap: var(--s3);
+    padding: 0 var(--s4);
+  }
+
+  .data-badge-long {
     display: none;
   }
 }

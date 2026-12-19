@@ -31,6 +31,9 @@
 /* ---------- Loading: the shape of what's coming, no spinner ---------- */
 
 .results-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
   color: var(--ink-muted);
 }
 
@@ -103,7 +106,6 @@
   gap: var(--s3);
 }
 
-.results-loading,
 .results-error {
   display: grid;
 }

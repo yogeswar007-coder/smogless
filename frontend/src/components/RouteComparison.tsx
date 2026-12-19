@@ -10,7 +10,7 @@
 import "./RouteComparison.css";
 import { useState } from "react";
 import type { ApiErrorKind } from "../api/client";
-import type { Mode } from "../api/types";
+import type { Mode, ValidationReport } from "../api/types";
 import type { CompareState } from "../state";
 import {
   bestDepartureFor,
@@ -27,7 +27,9 @@ import {
 import { formatTimeIST } from "../lib/format";
 import { googleMapsDirectionsUrl } from "../lib/tripLink";
 import { morningLabel } from "../lib/tripDate";
+import ExposureDetails from "./ExposureDetails";
 import RouteOptions from "./RouteOptions";
+import { SnowmanBuilding } from "./Winter";
 import TimeStrip from "./TimeStrip";
 
 interface RouteComparisonProps {
@@ -40,6 +42,8 @@ interface RouteComparisonProps {
   mode: Mode;
   /** "India Gate to Lodhi Garden", for the shared message. */
   tripName: string;
+  /** M1's station hold-out test, from /v1/context; null when not run. */
+  validation: ValidationReport | null;
   onSlot: (slot: number) => void;
   onSelectRoute: (routeId: string) => void;
   onRetry: () => void;
@@ -152,7 +156,10 @@ export default function RouteComparison(props: RouteComparisonProps) {
   if (compare.status === "loading") {
     return (
       <section className="panel-section results" aria-busy="true" aria-live="polite">
-        <p className="results-loading">Finding routes and checking the air for every time from 06:00 to 09:30…</p>
+        <div className="results-loading">
+          <SnowmanBuilding />
+          <p>Finding routes and checking the air for every time from 06:00 to 09:30…</p>
+        </div>
         {/* The shape of what's coming: time strip, answer, route cards. */}
         <div className="results-skeleton" aria-hidden="true">
           <span className="skeleton-strip">
@@ -269,6 +276,8 @@ export default function RouteComparison(props: RouteComparisonProps) {
         mode={props.mode}
         shareText={shareMessage(props.tripName, props.mode, morningLabel(option.departure_utc), formatTimeIST(option.departure_utc), headline(summary), why)}
       />
+
+      <ExposureDetails data={data} slot={slot} routeId={stripRouteId} validation={props.validation} onSlot={props.onSlot} />
     </section>
   );
 }

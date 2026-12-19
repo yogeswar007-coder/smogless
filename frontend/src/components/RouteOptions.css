@@ -96,6 +96,16 @@
   font-size: var(--text-xs);
 }
 
+/* The modelled figures behind the comparison: small, after the plain answer. */
+.route-option-figures {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s3);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .route-option-quality {
   color: var(--caution);
   font-size: var(--text-xs);
