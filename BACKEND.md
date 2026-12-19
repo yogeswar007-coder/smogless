@@ -10,7 +10,7 @@ Run `python3 backend/package_local.py` to refresh the local-only team ZIP after 
 
 ## Local demo
 
-Start with Python 3.9+ from the project root. No credentials or package installation are required for the demo.
+Start with Python 3.12 from the project root (3.10 is the minimum: the air-quality modules in `backend/air/` need it; on 3.9 only the synthetic demo runs). No credentials or package installation are required for the demo.
 
 ```sh
 python3 backend/local.py

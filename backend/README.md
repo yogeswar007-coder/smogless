@@ -4,7 +4,7 @@ Member 3 maintains the Delhi pilot API. It compares estimated PM2.5 exposure for
 
 ## Run locally
 
-From the project root containing `backend/` and `docs/`, use Python 3.9 or newer. The demo needs only the standard library.
+From the project root containing `backend/` and `docs/`, use Python 3.12 (3.10 is the minimum for the air-quality modules and the test suite; on 3.9 only the synthetic demo runs). The demo needs only the standard library.
 
 ```sh
 python3 backend/local.py
