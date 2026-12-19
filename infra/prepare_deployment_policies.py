@@ -35,12 +35,14 @@ def policies(account: str, region: str) -> dict[str, dict]:
     boundary = f"arn:aws:iam::{account}:policy/{BOUNDARY_NAME}"
     bucket = f"arn:aws:s3:::smogless-artifacts-{account}-{region}"
     api = f"arn:aws:apigateway:{region}::"
+    geo_places = f"arn:aws:geo-places:{region}::provider/default"
     api_service_role = f"arn:aws:iam::{account}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
 
     runtime = [
         allow(["dynamodb:GetItem", "dynamodb:PutItem"], table),
         allow(["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"], logs),
         allow(["lambda:InvokeFunction"], ingest),
+        allow(["geo-places:SearchText"], geo_places),
     ]
     # The deployer is responsible for provisioning. Generated runtime roles are
     # restricted by the boundary above and each role's policy in template.yaml.

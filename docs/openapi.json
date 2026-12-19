@@ -28,7 +28,7 @@
       "get": {
         "operationId": "getMetrics",
         "summary": "Inspect local API traffic and latency",
-        "description": "Process totals for the three /v1 operations. Health, metrics, static assets, unknown paths and OPTIONS are excluded. Latency uses the last 256 successful requests per operation. Restarting resets the counters. A zero rate disables throttling.",
+        "description": "Process totals for the four /v1 operations. Health, metrics, static assets, unknown paths and OPTIONS are excluded. Latency uses the last 256 successful requests per operation. Restarting resets the counters. A zero rate disables throttling.",
         "responses": {
           "200":{"description":"Aggregate measurements since startup","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Metrics"}}}}
         }
@@ -63,6 +63,23 @@
         }
       }
     },
+    "/v1/places": {
+      "get": {
+        "operationId": "searchPlaces",
+        "summary": "Search streets, addresses and landmarks around the Delhi pilot",
+        "description": "Calls Amazon Location Service Places V2 (geo-places:SearchText) server-side with IAM credentials, restricted to India and the Delhi pilot bounding box plus buffer. Queries are never logged and cache keys are SHA-256 hashed. Returns 503 locally unless PLACES_ENABLED=true.",
+        "parameters": [
+          {"name":"q","in":"query","required":true,"description":"Search text (2 to 80 characters after trimming).","schema":{"type":"string","minLength":2,"maxLength":80},"example":"Khan Market"}
+        ],
+        "responses": {
+          "200":{"description":"Matching places with coordinates","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlacesResponse"},"example":{"places":[{"id":"example-place-id","name":"Khan Market","address":"Khan Market, New Delhi, Delhi 110003","coord":[77.2265,28.6001]}],"request_id":"example"}}}},
+          "400":{"$ref":"#/components/responses/Invalid"},
+          "429":{"$ref":"#/components/responses/RateLimited","description":"Local rate_limited includes Retry-After. Upstream Amazon Location throttling returns 429 rate_limited without Retry-After."},
+          "502":{"$ref":"#/components/responses/Dependency"},
+          "503":{"$ref":"#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/v1/compare": {
       "post": {
         "operationId": "compareRoutes",
@@ -86,7 +103,7 @@
   "components": {
     "responses": {
       "RateLimited":{
-        "description":"The three /v1 operations share the local rate limit. Defaults to 2 requests per second with a burst of 10.",
+        "description":"The four /v1 operations share the local rate limit. Defaults to 2 requests per second with a burst of 10.",
         "headers":{"Retry-After":{"description":"Whole seconds to wait for local rate_limited errors only","schema":{"type":"integer","minimum":1}}},
         "content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"},"example":{"request_id":"example","error":{"code":"rate_limited","message":"Local request limit reached."}}}}
       },
@@ -115,6 +132,7 @@
         "latency":{"type":"object","additionalProperties":false,"properties":{
           "compare":{"$ref":"#/components/schemas/Latency"},
           "context":{"$ref":"#/components/schemas/Latency"},
+          "places":{"$ref":"#/components/schemas/Latency"},
           "replays":{"$ref":"#/components/schemas/Latency"}
         }}
       }},
@@ -153,6 +171,12 @@
       "DataMode":{"type":"string","enum":["synthetic","recorded","live"]},
       "ReplayId":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},
       "Point":{"type":"array","description":"WGS84 [longitude, latitude]","minItems":2,"maxItems":2,"items":{"type":"number"}},
+      "Place":{"type":"object","required":["id","name","address","coord"],"properties":{
+        "id":{"type":"string"},"name":{"type":"string"},"address":{"type":"string"},"coord":{"$ref":"#/components/schemas/Point"}
+      }},
+      "PlacesResponse":{"type":"object","required":["request_id","places"],"properties":{
+        "request_id":{"type":"string"},"places":{"type":"array","items":{"$ref":"#/components/schemas/Place"}}
+      }},
       "Trip":{"type":"object","required":["start","end","date_local","mode"],"properties":{
         "start":{"$ref":"#/components/schemas/Point"},"end":{"$ref":"#/components/schemas/Point"},
         "date_local":{"type":"string","format":"date","description":"Calendar date in Asia/Kolkata"},

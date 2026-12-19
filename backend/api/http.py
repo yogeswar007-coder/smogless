@@ -4,13 +4,14 @@ import time
 import uuid
 from .adapters import Problem
 from .cache import encode
-from .service import compare, context, health
+from .service import compare, context, health, places
 
 
 # Never use a caller-supplied path as a log field or metric key.
 OPERATIONS = {
     ("GET", "/v1/context"): "context",
     ("GET", "/v1/replays"): "replays",
+    ("GET", "/v1/places"): "places",
     ("POST", "/v1/compare"): "compare",
 }
 
@@ -55,6 +56,8 @@ def handler(event, runtime=None, *, monitor=None):
                 result = catalog()
             elif operation == "context":
                 result = context(event.get("queryStringParameters") or {}, log)
+            elif operation == "places":
+                result = places(event.get("queryStringParameters") or {}, log)
             elif operation == "compare":
                 try:
                     raw = event.get("body") or ""
