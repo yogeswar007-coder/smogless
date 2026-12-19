@@ -15,6 +15,7 @@ node_modules/
 dist/
 smogless-local.zip
 backend/fixtures/recorded/
+backend/fixtures/validation/
 
 # Generated deployment bundles
 smogless-cloudshell.zip

@@ -54,6 +54,17 @@ See [adapters.py](backend/api/adapters.py) for the import boundary. Add pinned p
 2. Member 2 supplies routing.provider.get_candidate_routes(start, end, mode) with 1–3 normalized LineStrings and segments, and routing.rank.rank_candidates(routes, scores) returning fastest_route_id and lowest_dose_route_id (null when unavailable). Bump ROUTER_VERSION when routing changes. Provider adapters should set short timeouts (e.g. four seconds), raise TimeoutError or urllib HTTPError for retries and quota handling, and keep credentials out of exceptions and logs.
 3. For historical replay, follow the [recorded dataset contract](docs/TEAM_HANDOFF.md#phase-2--recorded-datasets). No real recording is bundled. Run `python3 backend/local.py import-replay --bundle /path/to/recording.json`, then refresh the console to select it. [GET /v1/replays](http://127.0.0.1:8080/v1/replays) lists validated recordings. Bundles can use saved scores or team modules.
 
+The two actual December 17 ORS recordings have been imported on the integration machine. To reproduce from the approved local M1/M2 handoff, import `m2_recorded_ors_lodhi_india_run.json` and `m2_recorded_ors_khan_safdarjung_run.json` using the command above. Each replay uses three real routes and eight departures. Historical measurement intervals and retrieval timestamps are preserved, and `forecast_issued_at_utc` is null for measured-only data. The backend provides the saved endpoints and mode in context.
+
+With the local server running, start the frontend in a second terminal:
+
+```sh
+cd frontend
+VITE_API_BASE_URL=http://127.0.0.1:8080 VITE_DATA_MODE=live npm run dev
+```
+
+Try [the primary recorded trip](http://localhost:5173/?data=recorded&replay=dec17-lodhi-india-run-ors&start=lodhi-garden&end=india-gate&mode=run) or [a live trip](http://localhost:5173/?data=live&start=lodhi-garden&end=india-gate&mode=run). The live morning is selected from the current anchor and forecast bounds. The live snapshot expires after two hours, so run ingestion again if needed. Both replay links use the explicitly recorded Dec 17 date and actual Dec 19 routes.
+
 ## Local data integration
 
 The local launcher shares a SQLite database at `.local/smogless.sqlite3` between processes. It ignores TABLE_NAME and does not connect to DynamoDB. Synthetic and recorded requests read snapshots from fixtures. Synthetic route candidates use a separate cache key per scenario. Recorded routes come directly from the supplied bundle. In live mode, a missing or stale snapshot returns HTTP 503. Live routing and scoring require the modules above. The default server revalidates the synthetic dataset each hour and keeps the last working version on a failed refresh. See [health](http://127.0.0.1:8080/health) for refresh status. Use `--refresh off` to disable or `--interval 10` to test synthetic scheduling more frequently. For automatic provider calls, start the server with `python3 backend/local.py --refresh live` only after configuring Member 1's provider. For one manual refresh, run either command below in another terminal.
@@ -72,10 +83,11 @@ The import expects the snapshot object itself, without an enclosing bundle. Neve
 
 Amplify React UI → HTTP API Gateway → API Lambda → DynamoDB and Member 2 routing on cache misses. EventBridge Scheduler → ingestion Lambda → immutable snapshot followed by a conditional latest pointer. The cache checks expiry before DynamoDB TTL cleanup. Candidates expire after one hour. A snapshot must cover a morning plus at least 30 minutes of travel. Compare checks actual last arrival. Oversized documents fail closed at a conservative 390 KB encoded limit. Split larger datasets before deployment. Lambdas emit structured CloudWatch logs without coordinates or provider keys.
 
-Use an approved account with MFA and a scoped identity. Check credits, regional availability and quotas, set a budget alert, and verify the account before deploying. Public access can incur costs despite CORS, throttling and budget alerts. No authentication is included. Use Python 3.12, AWS CLI and SAM CLI. For AWS Projects, check Overview → Additional Info in AWS Settings for the assigned region. On the prepared Mac, run `source infra/env.sh` from the root and `aws login --profile smogless` using that region.
+Use an approved account with MFA and a scoped identity. Check credits, regional availability and quotas, set a budget alert, and verify the account before deploying. Public access can incur costs despite CORS, throttling and budget alerts. No authentication is included. Use Python 3.12, AWS CLI and SAM CLI. For AWS Projects, check Overview → Additional Info in AWS Settings for the assigned region. On the prepared Mac, `infra/env.sh` selects its separate profile configuration. On the Linux development machine with an IAM user signed in via `aws login --profile smogless`, use the normal CLI profile and the assigned region, such as `ap-south-1`.
 
 ```sh
-export AWS_DEFAULT_REGION="$(aws configure get region)"
+export AWS_PROFILE=smogless
+export AWS_DEFAULT_REGION="$(aws configure get region --profile "$AWS_PROFILE")"
 aws sts get-caller-identity
 sam validate --lint --template-file infra/template.yaml
 sam build --template-file infra/template.yaml
@@ -83,6 +95,43 @@ sam deploy --guided --stack-name smogless-demo --region "$AWS_DEFAULT_REGION" --
 ```
 
 Keep ScheduleState DISABLED and keys blank for the first synthetic deployment. Avoid saving secret parameters to SAM config. Use the BaseUrl output to run `python3 backend/smoke.py "$BASE_URL" http://localhost:5173` after assigning BASE_URL. Inspect API logs with `sam logs -n Api --stack-name smogless-demo`.
+
+`SignInLocalDevelopmentAccess` authorizes CLI sign-in. The deploying identity also requires permissions for CloudFormation stack and S3 artifact operations, SAM-created IAM roles and the Lambda, API Gateway, DynamoDB, EventBridge Scheduler and CloudWatch resources defined in the template. Review the account's deployment role before running `sam deploy`. `FrontendOrigin` accepts comma-separated exact allowed origins, e.g. `http://localhost:5173,https://your-amplify-domain.amplifyapp.com`. The API exposes `Retry-After`, `X-Request-ID` and `X-Route-Cache` to those origins.
+
+### Personal-account scoped deployment (Mumbai)
+
+The prepared Linux IAM user uses a temporary CLI session with profile `smogless`. For this deployment, the `smogless-demo` stack will create a dedicated DynamoDB table, two Lambda functions, an HTTP API and a named hourly schedule. Generate the two account-specific managed policy documents from the repository root using the signed-in IAM user's account ID:
+
+```sh
+BREATHROUTE_ACCOUNT=$(aws sts get-caller-identity --profile smogless --region ap-south-1 --query Account --output text)
+python infra/prepare_deployment_policies.py --account-id "$BREATHROUTE_ACCOUNT" --region ap-south-1
+```
+
+An administrator creates two customer-managed IAM policies using the generated JSON under `.local/aws-deployment/`. Name them exactly `BreathRouteRuntimeBoundary` and `BreathRouteDeployment`. Attach only `BreathRouteDeployment` to `breathroute-deployer`, along with its existing `SignInLocalDevelopmentAccess`. SAM applies the boundary to all three generated runtime roles, while each role retains its own permissions from the template. The boundary limits runtime permissions to project-table item access, project Lambda logs and ingestion invocation. The deployment policy grants project stack/resource management and deployment artifact storage; API Gateway management is regional because its HTTP API IDs are assigned during creation. The policy is prepared for this template and requires cloud verification. Do not attach general IAM administrator permissions merely to bypass a deployment error.
+
+After IAM permissions are configured, sign in again as the deployment user if needed. Reserve the dedicated private S3 artifact bucket and verify its default public-access block:
+
+```sh
+BREATHROUTE_BUCKET="smogless-artifacts-${BREATHROUTE_ACCOUNT}-ap-south-1"
+aws s3api create-bucket --bucket "$BREATHROUTE_BUCKET" --region ap-south-1 \
+  --create-bucket-configuration LocationConstraint=ap-south-1 --profile smogless
+aws s3api get-public-access-block --bucket "$BREATHROUTE_BUCKET" --profile smogless
+```
+
+For the first deployment, build and explicitly supply the bucket and runtime boundary. Default parameters keep the scheduler disabled and provider keys empty. Review the proposed change set before answering the confirmation prompt:
+
+```sh
+sam build --template-file infra/template.yaml
+sam deploy --template-file .aws-sam/build/template.yaml \
+  --stack-name smogless-demo --profile smogless --region ap-south-1 \
+  --s3-bucket "$BREATHROUTE_BUCKET" --s3-prefix smogless-demo \
+  --capabilities CAPABILITY_IAM --confirm-changeset \
+  --parameter-overrides "RuntimeBoundaryArn=arn:aws:iam::${BREATHROUTE_ACCOUNT}:policy/BreathRouteRuntimeBoundary"
+```
+
+Proceed to the live-provider verification steps below after the synthetic deployment succeeds. The dedicated bucket is outside the application stack, so include it in post-hackathon cleanup after confirming it contains only the project's artifacts. Source terms must permit any real historical data included in a public deployment.
+
+For an explicitly permitted cloud recording, stage the reviewed replay JSONs under the ignored `backend/fixtures/recorded/` directory before building. The deployed `/v1/replays` catalog will list validated files there. To include a reviewed validation report, stage it under `backend/fixtures/validation/station_validation_v2.json` and set the SAM `ValidationReportPath` parameter to `fixtures/validation/station_validation_v2.json`; ingestion automatically attaches a compatible report. The default build contains neither archived measurements nor the held-out report. Use the recorded data only within the applicable provider permissions. `RunSpeedKmh` defaults to 8, and the response reports the pace consistent with the actual route timings.
 
 Once the provider modules are packaged, rebuild and redeploy with keys supplied securely to the NoEcho parameters. Only Lambda receives keys. Restrict access to function configuration. Assign the IngestionFunction output to INGEST_FUNCTION and run
 
@@ -94,6 +143,6 @@ curl "$BASE_URL/v1/context?data_mode=live"
 
 Verify snapshot ID, timestamps, attribution and a real comparison. Check the second request logs cache_hit. Only then redeploy with ScheduleState ENABLED and verify the next hourly refresh. Check provider limits before enabling. No schedule or cloud deployment has been verified here.
 
-When Member 4 supplies frontend/, connect it to Amplify Hosting, build with npm ci and npm run build from frontend/ and publish dist for Vite. Set only the public VITE_API_BASE_URL. Redeploy the SAM stack with FrontendOrigin set to the exact Amplify HTTPS origin without trailing slash. Repeat smoke.py with that origin and test a fresh browser session.
+Connect the completed Member 4 frontend to Amplify Hosting, build with npm ci and npm run build from frontend/ and publish dist for Vite. Set the public VITE_API_BASE_URL and VITE_DATA_MODE. Redeploy the SAM stack with FrontendOrigin containing the exact Amplify HTTPS origin without trailing slash and the local development origin if needed. Repeat smoke.py with that origin and test a fresh browser session.
 
 After judging disable the schedule, preserve required records, remove unused Amplify hosting and review log retention. Run `sam delete --stack-name smogless-demo --region "$AWS_DEFAULT_REGION"` only when ready to delete the stack including its table. Check remaining resources and charges.

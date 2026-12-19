@@ -93,7 +93,7 @@ PYTHONPATH=backend python -m routing.replay_bundle \
   --pair india-gate lodhi-garden --replay-id dec17-india-lodhi-run-osrm
 ```
 
-The bundle uses actual M1 model scoring at request time. M3 needs to support the historical retrieval delay and null forecast issuance before importing it. M4 needs the recorded trip/date and replay ID from the API catalog. The local backend suite passes 119 tests. The frontend team retains ownership of its source files.
+The bundle uses actual M1 model scoring at request time. M3 now supports the historical retrieval delay and null forecast issuance. The actual ORS bundles below have been imported and verified through the local API. M4 can use the recorded trip/date and replay ID from the API catalog. The frontend team retains ownership of its source files.
 
 ### Real ORS benchmark — 19 Dec
 
@@ -124,4 +124,4 @@ For a primary replay, use Lodhi Garden → India Gate at 8 km/h, where the faste
 | `m2_recorded_ors_khan_safdarjung_run.json` | Near-tie replay, `dec17-khan-safdarjung-run-ors` |
 | `m2_live_compare_modes.json` | Actual live HTTP handler responses for all three modes |
 
-The existing live backend HTTP handler also accepted Lodhi Garden → India Gate for Dec 20 with the actual fresh Dec 19 air snapshot and real ORS calls. Walk and run each yielded 3 candidates and 24/24 available scores; cycle yielded 1 candidate and 8/8 available scores. All three returned HTTP 200. The repeat run request returned HTTP 200 and `X-Route-Cache: HIT`. Cycling has been verified for this one trip; general cycling coverage has not been evaluated. The frontend may retain its current cycling availability policy until M4 reviews the result. The primary and near-tie replay bundles are ready for M3's measured-only import fix. M3 still needs to forward running pace in compare assumptions and announce supported date and replay selection to M4.
+The existing live backend HTTP handler also accepted Lodhi Garden → India Gate for Dec 20 with the actual fresh Dec 19 air snapshot and real ORS calls. Walk and run each yielded 3 candidates and 24/24 available scores; cycle yielded 1 candidate and 8/8 available scores. All three returned HTTP 200. The repeat run request returned HTTP 200 and `X-Route-Cache: HIT`. Cycling has been verified for this one trip; general cycling coverage has not been evaluated. The frontend retains its current cycling availability policy. M3 now imports both ORS replays, forwards the route's actual running pace and announces the exact recorded trip in context. The local HTTP comparisons reproduce all 48 benchmark estimates exactly.

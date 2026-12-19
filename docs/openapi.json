@@ -136,7 +136,8 @@
       "Replay":{"type":"object","required":["replay_id","source","license","forecast_issued_at_utc","date_local","scoring"],"properties":{
         "replay_id":{"$ref":"#/components/schemas/ReplayId"},"date_local":{"type":"string","format":"date"},
         "source":{"type":"string"},"license":{"type":"string"},"scoring":{"enum":["modules","saved"]},
-        "forecast_issued_at_utc":{"type":"string","format":"date-time"}
+        "forecast_issued_at_utc":{"type":["string","null"],"format":"date-time","description":"Null for a measured-only historical replay."},
+        "route_retrieval":{"type":"object","description":"Original route provider, profile, attribution and retrieval timestamp or date."}
       }},
       "Health":{"type":"object","required":["request_id","status","checks"],"properties":{
         "request_id":{"type":"string"},"status":{"enum":["ok","degraded"]},
@@ -176,6 +177,9 @@
         "stations":{"type":"array","minItems":2,"items":{"$ref":"#/components/schemas/Station"}},
         "pilot_bounds":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number"},"description":"West, south, east, north"},
         "coverage_utc":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"string","format":"date-time"}},
+        "landmarks":{"type":"array","items":{"type":"object","required":["id","name","coord"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"coord":{"$ref":"#/components/schemas/Point"}}}},
+        "demo_trip":{"type":"object","required":["start_id","end_id","mode"],"properties":{"start_id":{"type":"string"},"end_id":{"type":"string"},"mode":{"enum":["walk","run","cycle"]}}},
+        "modes":{"type":"array","items":{"type":"object","required":["mode","available","breathing_rate_l_min"],"properties":{"mode":{"enum":["walk","run","cycle"]},"available":{"type":"boolean"},"breathing_rate_l_min":{"type":"number"},"note":{"type":["string","null"]}}}},
         "validation":{"type":["object","null"],"description":"Held-out station report when supplied by Member 1"},
         "grid":{"type":["array","object","null"],"description":"Optional model estimates"}
       }}]},
@@ -198,7 +202,7 @@
       "Comparison":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["routes","route_provenance","options","assumptions"],"properties":{
         "routes":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Route"}},
         "route_provenance":{"type":"string"},"options":{"type":"array","minItems":8,"maxItems":8,"items":{"$ref":"#/components/schemas/Option"}},
-        "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"},"run_speed_km_h":{"type":"number","description":"Running pace used for run durations (router setting). Run mode on live and recorded data only."}}}
+        "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"},"run_speed_km_h":{"type":"number","description":"Running pace consistent with the returned route distances and durations, when known."}}}
       }}]}
     }
   }

@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import timedelta
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -77,6 +78,18 @@ class Integration(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ingest_handler.handler({})
         self.assertEqual(self.cache.read("LATEST#pilot"), "SNAPSHOT#fixture-001")
+
+    def test_elapsed_live_morning_rejected_before_routing(self):
+        first = service.utc(self.snapshot["anchor_utc"])
+        self.snapshot.update(anchor_utc=service.iso(first + timedelta(hours=1)),
+                             fetched_at_utc=service.iso(first + timedelta(hours=1, minutes=10)),
+                             hourly_curve=[{"time_utc": service.iso(first + timedelta(hours=i)),
+                                            "pm25_ug_m3": 100} for i in range(30)])
+        now = service.utc(self.snapshot["fetched_at_utc"]).timestamp()
+        with patch("time.time", return_value=now), patch.object(adapters, "candidates") as provider:
+            self.cache.publish(self.snapshot, service.validate_snapshot(self.snapshot, "live"))
+            self.assertEqual(self.call(422, data_mode="live")["error"]["code"], "coverage")
+            provider.assert_not_called()
 
     def test_recorded_dispatch_with_mock_data(self):
         self.snapshot["data_mode"] = "recorded"

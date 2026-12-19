@@ -35,7 +35,7 @@ def check_limit(base, origin, clock):
         with error:
             assert error.code == 429 and json.load(error)["error"]["code"] == "rate_limited"
             assert error.headers["Retry-After"] == "1"
-            assert error.headers["Access-Control-Expose-Headers"] == "Retry-After"
+            assert "Retry-After" in error.headers["Access-Control-Expose-Headers"]
     else:
         raise AssertionError("Expected local throttling")
     with urlopen(base + "/metrics", timeout=10) as response:

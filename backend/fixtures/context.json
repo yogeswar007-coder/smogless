@@ -5,9 +5,18 @@
     "2026-12-18T05:30:00Z"
   ],
   "data_mode": "synthetic",
+  "demo_trip": {
+    "start_id": "demo-start",
+    "end_id": "demo-end",
+    "mode": "run"
+  },
   "fetched_at_utc": "2026-12-18T00:40:00Z",
   "generated_at_utc": "2026-12-18T00:41:00Z",
   "grid": null,
+  "landmarks": [
+    {"id": "demo-start", "name": "Sample start", "coord": [77.21, 28.61]},
+    {"id": "demo-end", "name": "Sample end", "coord": [77.23, 28.62]}
+  ],
   "model_version": "mock-v1",
   "pilot_bounds": [
     77.17,

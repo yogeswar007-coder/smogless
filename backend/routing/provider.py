@@ -20,7 +20,7 @@ from .segments import (
 
 # Current HeiGIT-hosted OpenRouteService v2 endpoint (api.openrouteservice.org is deprecated).
 ORS_BASE_URL = "https://api.heigit.org/openrouteservice/v2/directions"
-DEFAULT_TIMEOUT_S = 15.0
+DEFAULT_TIMEOUT_S = 8.0
 MAX_CANDIDATES = 3
 DEFAULT_ATTRIBUTION = "OpenRouteService / © OpenStreetMap contributors"
 

@@ -128,7 +128,7 @@ The import command validates a JSON object up to 4 MiB and publishes it under it
 
 | Bundle field | Contents |
 | --- | --- |
-| manifest | replay_id (1–64 letters, digits, hyphens or underscores), snapshot_id, date_local (YYYY-MM-DD), source, license and forecast_issued_at_utc |
+| manifest | replay_id (1–64 letters, digits, hyphens or underscores), snapshot_id, date_local (YYYY-MM-DD), source, license and forecast_issued_at_utc (null for measured-only replay); optional route_retrieval with provider, profile, attribution and original UTC retrieval timestamp or date |
 | query | Exactly start, end and mode as in the example request |
 | snapshot | Normalized recorded snapshot with data_mode set to recorded, matching hourly curve, station readings, UTC anchor and fetch times, sources, model version and assumptions |
 | routes | One to three saved candidates including validated segments. Distances and durations must sum within 1% of the route totals |

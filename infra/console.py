@@ -7,6 +7,7 @@ import textwrap
 root = Path(__file__).resolve().parent.parent
 backend = root / 'backend'
 template = (root / 'infra/template.yaml').read_text().replace('    CodeUri: ../backend/\n', '')
+template = template.replace("        Replays:\n          Type: HttpApi\n          Properties: {ApiId: !Ref Http, Path: /v1/replays, Method: GET}\n", "")
 fixture = (backend / 'fixtures/synthetic.json').read_text()
 for module in ['http', 'ingest_handler']:
     parts = ['cache', 'adapters', 'synthetic', 'service', module]

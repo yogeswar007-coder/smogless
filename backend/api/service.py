@@ -45,16 +45,51 @@ def point(pair, pilot=False):
     return [float(x), float(y)]
 
 
+def measured_replay(snapshot):
+    return (snapshot.get("data_mode") == "recorded"
+            and snapshot.get("provenance", {}).get("hourly_curve_kind") == "recorded_monitor_mean")
+
+
+def validate_measured_series(snapshot, times, fetched):
+    """Check the fixed monitoring cohort and coverage curve of a measured replay."""
+    from air.providers import MIN_HOURLY_COVERAGE
+    from air.temporal import recorded_hours
+
+    series = snapshot["station_series"]
+    hours = recorded_hours(series)
+    stations = {row["station_id"]: row for row in snapshot["stations"]}
+    if (snapshot["provenance"]["forecast_issued_at_utc"] is not None
+            or utc(snapshot["anchor_utc"]) != times[0] or times[-1] > fetched
+            or len(stations) != len(snapshot["stations"])
+            or len(series) != len(stations) * len(times) or set(hours) != set(times)):
+        raise ValueError("Invalid measured replay coverage")
+    for stamp, curve_row in zip(times, snapshot["hourly_curve"]):
+        rows = hours[stamp]
+        if set(rows) != set(stations):
+            raise ValueError("Incomplete measured monitoring cohort")
+        for station_id, row in rows.items():
+            reference = stations[station_id]
+            if (row["unit"] != "µg/m³" or utc(row["interval_start_utc"]) != stamp - timedelta(hours=1)
+                    or not number(row["coverage_pct"]) or not MIN_HOURLY_COVERAGE <= row["coverage_pct"] <= 100
+                    or (row["lon"], row["lat"]) != (reference["lon"], reference["lat"])
+                    or (stamp == times[0] and row != reference)):
+                raise ValueError("Inconsistent measured observation")
+        mean = math.fsum(row["pm25_ug_m3"] for row in rows.values()) / len(rows)
+        if not math.isclose(mean, curve_row["pm25_ug_m3"], rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError("Recorded monitor mean differs from measurements")
+
+
 def validate_snapshot(s, mode):
     anchor = utc(s["anchor_utc"])
     fetched = utc(s["fetched_at_utc"])
+    measured = measured_replay(s)
     if (s["data_mode"] != mode or not isinstance(s["sources"], list) or not s["sources"]
             or not all(isinstance(source, str) and source.strip() for source in s["sources"])
             or not isinstance(s["model_version"], str) or not s["model_version"]
             or not isinstance(s.get("assumptions", {}), dict)
             or not isinstance(s.get("warnings", []), list)
             or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", s["snapshot_id"])
-            or not timedelta(0) <= fetched - anchor <= timedelta(hours=3)):
+            or fetched < anchor or (not measured and fetched - anchor > timedelta(hours=3))):
         raise ValueError("Invalid metadata")
     if mode == "live" and not 0 <= time.time() - fetched.timestamp() <= 7200:
         raise Problem(503, "stale", "Live snapshot is stale or dated in the future.")
@@ -64,7 +99,8 @@ def validate_snapshot(s, mode):
         if not all(isinstance(station[k], str) and station[k].strip() for k in ("station_id", "name")):
             raise ValueError("Missing station ID or name")
         ids.add(station["station_id"])
-        if not timedelta(0) <= fetched - utc(station["observed_at_utc"]) <= timedelta(hours=3):
+        age = fetched - utc(station["observed_at_utc"])
+        if age < timedelta(0) or (not measured and age > timedelta(hours=3)):
             raise ValueError("Invalid observation age")
     curve = s["hourly_curve"]
     times = [utc(row["time_utc"]) for row in curve]
@@ -72,8 +108,9 @@ def validate_snapshot(s, mode):
             b - a != timedelta(hours=1) for a, b in zip(times, times[1:])):
         raise ValueError("Insufficient coverage")
     # Require at least one full Delhi slider window and 30 minutes for travel.
-    morning = times[0].replace(hour=0, minute=30, second=0, microsecond=0)
-    if morning < times[0]:
+    earliest = max(times[0], anchor) if mode == "live" else times[0]
+    morning = earliest.replace(hour=0, minute=30, second=0, microsecond=0)
+    if morning < earliest:
         morning += timedelta(days=1)
     if morning + timedelta(hours=4) > times[-1]:
         raise ValueError("Missing morning window")
@@ -81,6 +118,8 @@ def validate_snapshot(s, mode):
         pm = row["pm25_ug_m3"]
         if not number(pm) or pm < 0 or row.get("unit", "µg/m³") != "µg/m³":
             raise ValueError("Expected normalized PM2.5")
+    if measured:
+        validate_measured_series(s, times, fetched)
     return fetched.timestamp()
 
 
@@ -105,7 +144,7 @@ def load(query, log):
         else:
             bundle = json.loads(path.read_text())
         demo = SyntheticAdapters(bundle, query.get("scenario", "standard"))
-        bundle = {"snapshot": demo.fetch(), "adapter": demo,
+        bundle = {"snapshot": demo.fetch(), "adapter": demo, "query": bundle["query"],
                   "route_provenance": bundle["route_provenance"]}
     s = bundle["snapshot"]
     if not s:
@@ -128,6 +167,10 @@ def metadata(bundle):
         result["replay"] = {key: manifest[key] for key in (
             "replay_id", "date_local", "source", "license", "forecast_issued_at_utc")}
         result["replay"]["scoring"] = "saved" if "adapter" in bundle else "modules"
+        if "route_retrieval" in manifest:
+            retrieval = manifest["route_retrieval"]
+            result["replay"]["route_retrieval"] = {key: retrieval[key] for key in (
+                "provider", "profile", "attribution", "retrieved_at_utc", "retrieved_date_utc") if key in retrieval}
     result["generated_at_utc"] = iso(datetime.now(timezone.utc))
     return result
 
@@ -135,9 +178,34 @@ def metadata(bundle):
 def context(query, log):
     bundle = load(query, log)
     s = bundle["snapshot"]
-    return dict(metadata(bundle), pilot_bounds=BOUNDS, stations=s["stations"],
-                validation=s.get("validation"), grid=s.get("grid"),
-                coverage_utc=[s["hourly_curve"][i]["time_utc"] for i in (0, -1)])
+    result = dict(metadata(bundle), pilot_bounds=BOUNDS, stations=s["stations"],
+                  validation=s.get("validation"), grid=s.get("grid"),
+                  coverage_utc=[s["hourly_curve"][i]["time_utc"] for i in (0, -1)])
+    if "query" in bundle:
+        trip = bundle["query"]
+        # Announce the exact endpoints accepted by synthetic and recorded modes.
+        names = {(77.2295, 28.6129): ("india-gate", "India Gate"),
+                 (77.2197, 28.5918): ("lodhi-garden", "Lodhi Garden"),
+                 (77.2273, 28.6003): ("khan-market", "Khan Market"),
+                 (77.2106, 28.5893): ("safdarjung-tomb", "Safdarjung's Tomb"),
+                 (77.2507, 28.5933): ("humayuns-tomb", "Humayun's Tomb"),
+                 (77.2344, 28.5828): ("jln-stadium", "Jawaharlal Nehru Stadium")}
+        landmarks = []
+        for endpoint in ("start", "end"):
+            coord = trip[endpoint]
+            label = ("demo-" + endpoint, "Sample " + endpoint)
+            if s["data_mode"] == "recorded":
+                label = names.get(tuple(coord), ("recorded-" + endpoint, "Recorded " + endpoint))
+            landmarks.append(dict(id=label[0], name=label[1], coord=coord))
+        result.update(landmarks=landmarks, demo_trip=dict(start_id=landmarks[0]["id"],
+                                                        end_id=landmarks[1]["id"], mode=trip["mode"]))
+        if s["data_mode"] == "recorded":
+            assumptions = assumptions_for(s, trip["mode"], bundle["routes"])
+            rate = assumptions.get("breathing_rate_l_min")
+            if number(rate) and rate > 0:
+                result["modes"] = [dict(mode=trip["mode"], available=True, breathing_rate_l_min=rate,
+                                        note="Saved mode for this recorded trip.")]
+    return result
 
 
 def routes_for(bundle, start, end, mode, log):
@@ -248,7 +316,10 @@ def compare(q, log):
     s = bundle["snapshot"]
     curve = s["hourly_curve"]
     last = utc(curve[-1]["time_utc"])
-    if first < utc(curve[0]["time_utc"]) or first + timedelta(minutes=210) >= last:
+    earliest = utc(curve[0]["time_utc"])
+    if s["data_mode"] == "live":
+        earliest = max(earliest, utc(s["anchor_utc"]))
+    if first < earliest or first + timedelta(minutes=210) >= last:
         raise Problem(422, "coverage", "Date outside snapshot coverage.")
     routes, source = routes_for(bundle, start, end, mode, log)
     validate_routes(routes)
@@ -259,18 +330,22 @@ def compare(q, log):
     log["incomplete_slots"] = sum(o["incomplete"] for o in options)
     public = [{k: r[k] for k in ("route_id", "geometry", "distance_m", "duration_s")} for r in routes]
     return dict(metadata(bundle), routes=public, route_provenance=source, options=options,
-                assumptions=assumptions_for(s, mode))
+                assumptions=assumptions_for(s, mode, routes))
 
 
-def assumptions_for(snapshot, mode):
+def assumptions_for(snapshot, mode, routes):
     """M1's mode assumptions, plus M2's running pace so the UI can state it.
 
     Synthetic fixtures carry typed-in durations, so the pace is only stated
     for data whose run times the router actually computed."""
     result = dict(snapshot.get("assumptions", {}).get(mode, {}))
     if mode == "run" and snapshot.get("data_mode") != "synthetic":
-        from routing.segments import configured_run_speed_kmh
-        result["run_speed_km_h"] = configured_run_speed_kmh()
+        speeds = [route.get("run_speed_km_h", route["distance_m"] / route["duration_s"] * 3.6)
+                  for route in routes]
+        if speeds and all(number(speed) and speed > 0 and math.isclose(speed, speeds[0], rel_tol=1e-6)
+                          and math.isclose(speed, route["distance_m"] / route["duration_s"] * 3.6, rel_tol=1e-6)
+                          for speed, route in zip(speeds, routes)):
+            result["run_speed_km_h"] = speeds[0]
     return result
 
 

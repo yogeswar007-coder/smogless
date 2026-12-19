@@ -50,7 +50,7 @@ class PhaseThree(unittest.TestCase):
         self.assertEqual(blocked["statusCode"], 429)
         self.assertEqual(blocked["json"]["error"]["code"], "rate_limited")
         self.assertEqual(blocked["headers"]["Retry-After"], "2")
-        self.assertEqual(blocked["headers"]["access-control-expose-headers"], "Retry-After")
+        self.assertEqual(blocked["headers"]["access-control-expose-headers"], "Retry-After, X-Request-ID, X-Route-Cache")
         self.assertEqual(blocked["headers"]["access-control-allow-origin"], "http://localhost:5173")
         self.now = 1.75
         self.assertEqual(self.call()["headers"]["Retry-After"], "1")
@@ -150,3 +150,16 @@ class PhaseThree(unittest.TestCase):
     def test_metrics_are_local_only(self):
         event = {"rawPath": "/metrics", "requestContext": {"http": {"method": "GET"}}}
         self.assertEqual(handler(event)["statusCode"], 404)
+
+    def test_multiple_cors_origins_and_request_id(self):
+        event = {"rawPath": "/v1/context", "requestContext": {"http": {"method": "GET"}},
+                 "queryStringParameters": {"data_mode": "synthetic"}}
+        with patch.dict(os.environ, {"ALLOWED_ORIGIN": "http://localhost:5173, https://demo.amplifyapp.com"}):
+            for origin in ("http://localhost:5173", "https://demo.amplifyapp.com", "https://other.example"):
+                response = handler(dict(event, headers={"origin": origin}))
+                self.assertEqual(response["statusCode"], 200)
+                self.assertEqual(response["headers"]["X-Request-ID"], json.loads(response["body"])["request_id"])
+                if origin == "https://other.example":
+                    self.assertNotIn("access-control-allow-origin", response["headers"])
+                else:
+                    self.assertEqual(response["headers"]["access-control-allow-origin"], origin)

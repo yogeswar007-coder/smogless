@@ -22,7 +22,7 @@ Expect HTTP 200, two synthetic routes and eight options for the sample trip. A m
 
 ## Frontend integration
 
-Member 4 can set `VITE_API_BASE_URL=http://127.0.0.1:8080`. Serve the frontend at `http://localhost:5173` or start the backend with `ALLOWED_ORIGIN` set to the exact frontend origin. Keep API credentials on the server.
+Member 4 can set `VITE_API_BASE_URL=http://127.0.0.1:8080`. Serve the frontend at `http://localhost:5173` or start the backend with `ALLOWED_ORIGIN` set to a comma-separated list of exact allowed origins. Keep API credentials on the server. Context announces the exact saved trip in synthetic and recorded mode. The latest frontend selects a covered live morning from `anchor_utc` and `coverage_utc` and accepts recorded links with an explicit replay ID.
 
 | Endpoint | How to use it |
 | --- | --- |
@@ -60,6 +60,6 @@ python3 backend/smoke.py
 python3 backend/benchmark.py
 ```
 
-The last two commands start temporary loopback servers. The benchmark uses a disposable SQLite database. Compare with the [synthetic baseline](../docs/benchmark.json). Real provider latency and AWS deployment remain unverified.
+The last two commands start temporary loopback servers. The benchmark uses a disposable SQLite database. Compare with the [synthetic baseline](../docs/benchmark.json). The Dec 19 real-provider loopback test returned HTTP 200 for live context and compare (three routes and 24/24 available estimates), followed by a route cache hit. Both measured-only ORS replays returned HTTP 200 and 24/24 available estimates per trip, exactly reproducing the M2 benchmark. AWS deployment remains unverified.
 
 Keep [the handoff](../docs/TEAM_HANDOFF.md), API contract and tests in sync. Keep private trips, provider keys and local databases out of Git.

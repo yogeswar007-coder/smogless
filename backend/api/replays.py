@@ -70,7 +70,19 @@ def validate(bundle, replay_id):
            "Manifest ID mismatch")
     for value in (meta["source"], meta["license"], bundle["route_provenance"]):
         ensure(isinstance(value, str) and value.strip(), "Missing attribution")
-    service.utc(meta["forecast_issued_at_utc"])
+    if service.measured_replay(snapshot):
+        ensure(meta["forecast_issued_at_utc"] is None, "Measured replay has no forecast issuance")
+    else:
+        service.utc(meta["forecast_issued_at_utc"])
+    if "route_retrieval" in meta:
+        retrieval = meta["route_retrieval"]
+        ensure(all(isinstance(retrieval[key], str) and retrieval[key].strip()
+                   for key in ("provider", "profile", "attribution")), "Missing route retrieval provenance")
+        if "retrieved_at_utc" in retrieval:
+            service.utc(retrieval["retrieved_at_utc"])
+        else:
+            retrieved_day = retrieval["retrieved_date_utc"]
+            ensure(date.fromisoformat(retrieved_day).isoformat() == retrieved_day, "Invalid route retrieval date")
     service.validate_snapshot(snapshot, "recorded")
     ensure("demo_durations_s" not in bundle and "demo_mean_pm25" not in bundle,
            "Demo fixtures cannot be used as recordings")

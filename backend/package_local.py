@@ -7,7 +7,7 @@ INCLUDE = (
     "BACKEND.md", ".gitignore", ".env.example",
     "backend/README.md", "backend/local.py", "backend/smoke.py", "backend/package_local.py",
     "backend/requirements.txt", "backend/console.html", "backend/benchmark.py",
-    "backend/api/*.py", "backend/air/*.py", "backend/tests/test*.py",
+    "backend/api/*.py", "backend/air/*.py", "backend/routing/*.py", "backend/tests/test*.py",
     "backend/fixtures/request.json", "backend/fixtures/compare.json",
     "backend/fixtures/context.json", "backend/fixtures/synthetic.json",
     "docs/TEAM_HANDOFF.md", "docs/Member-1-Integration-Handoff.md", "docs/openapi.json", "docs/benchmark.json", "docs/swagger/index.html",

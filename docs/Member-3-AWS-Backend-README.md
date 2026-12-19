@@ -4,7 +4,7 @@ Read shared BreathRoute README first. It defines the API and interfaces all team
 
 ## Implementation status
 
-Local phases 1–3 are ready for synthetic testing. Start with the [backend guide](../backend/README.md) and [handoff](TEAM_HANDOFF.md). See the [runbook](../BACKEND.md) for integration and deployment steps. Live provider integration and AWS deployment remain unverified.
+Local M1–M3 integration is complete, including actual live providers and both measured-only historical replays. M4's latest frontend passes its test suite and production build. Start with the [backend guide](../backend/README.md) and [handoff](TEAM_HANDOFF.md). See the [runbook](../BACKEND.md) for integration and deployment steps. AWS SAM template validation and build passed; deployment and Amplify connectivity remain unverified.
 
 ## Mission
 Build a dependable AWS-backed application that connects real air-quality ingestion, route retrieval, exposure scoring and the frontend. You own deployment and coordination of the contracts, not M1's scientific logic or M2's routing logic.

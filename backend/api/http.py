@@ -20,12 +20,14 @@ def handler(event, runtime=None, *, monitor=None):
     rid = ctx.get("requestId") or str(uuid.uuid4())
     method = ctx.get("http", {}).get("method")
     path = event.get("rawPath")
-    headers = {"content-type": "application/json", "vary": "Origin"}
+    headers = {"content-type": "application/json", "vary": "Origin", "X-Request-ID": rid}
     origin = (event.get("headers") or {}).get("origin")
-    if origin == os.getenv("ALLOWED_ORIGIN", "http://localhost:5173"):
+    allowed_origins = {value.strip() for value in os.getenv("ALLOWED_ORIGIN", "http://localhost:5173").split(",")}
+    if origin and origin in allowed_origins:
         headers.update({"access-control-allow-origin": origin,
                         "access-control-allow-methods": "GET,POST,OPTIONS",
-                        "access-control-allow-headers": "Content-Type"})
+                        "access-control-allow-headers": "Content-Type",
+                        "access-control-expose-headers": "Retry-After, X-Request-ID, X-Route-Cache"})
     operation = OPERATIONS.get((method, path))
     log = dict(event="request", request_id=rid, operation=operation or "unknown")
     started = time.monotonic()
@@ -39,7 +41,6 @@ def handler(event, runtime=None, *, monitor=None):
                 wait = monitor.retry_after()
                 if wait:
                     headers["Retry-After"] = str(wait)
-                    headers["access-control-expose-headers"] = "Retry-After"
                     raise Problem(429, "rate_limited", "Local request limit reached.")
             if (method, path) == ("GET", "/health"):
                 log["operation"] = "health"
@@ -78,7 +79,6 @@ def handler(event, runtime=None, *, monitor=None):
         body = encode(dict(request_id=rid, error=dict(code="dependency", message="Backend dependency unavailable.")))
     if "cache_hit" in log and status == 200:
         headers["X-Route-Cache"] = "HIT" if log["cache_hit"] else "MISS"
-        headers["access-control-expose-headers"] = "X-Route-Cache"
     elapsed = round((time.monotonic() - started) * 1000, 3)
     if monitor and operation:
         monitor.record(operation, status, elapsed, log)

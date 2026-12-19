@@ -4,7 +4,18 @@ Parameters:
   FrontendOrigin:
     Type: String
     Default: http://localhost:5173
-    AllowedPattern: 'https://[a-zA-Z0-9.-]+|http://localhost:5173'
+    AllowedPattern: '(https://[a-zA-Z0-9.-]+|http://localhost:5173)( *, *(https://[a-zA-Z0-9.-]+|http://localhost:5173))*'
+  ValidationReportPath:
+    Type: String
+    Default: ''
+  RunSpeedKmh:
+    Type: Number
+    Default: 8
+    MinValue: 0.1
+  RuntimeBoundaryArn:
+    Type: String
+    Default: ''
+    Description: Optional administrator-created permissions boundary for the generated runtime roles
   ScheduleState:
     Type: String
     Default: DISABLED
@@ -17,6 +28,8 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ''
+Conditions:
+  UseRuntimeBoundary: !Not [!Equals [!Ref RuntimeBoundaryArn, '']]
 Globals:
   Function:
     CodeUri: ../backend/
@@ -47,10 +60,12 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api.http.handler
+      PermissionsBoundary: !If [UseRuntimeBoundary, !Ref RuntimeBoundaryArn, !Ref 'AWS::NoValue']
       Environment:
         Variables:
           ALLOWED_ORIGIN: !Ref FrontendOrigin
           ORS_API_KEY: !Ref OrsKey
+          RUN_SPEED_KMH: !Ref RunSpeedKmh
       Policies:
         - Statement:
             - Effect: Allow
@@ -69,6 +84,9 @@ Resources:
         Context:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/context, Method: GET}
+        Replays:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/replays, Method: GET}
         Preflight:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: '/v1/{proxy+}', Method: OPTIONS}
@@ -76,10 +94,12 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: api.ingest_handler.handler
+      PermissionsBoundary: !If [UseRuntimeBoundary, !Ref RuntimeBoundaryArn, !Ref 'AWS::NoValue']
       Timeout: 60
       Environment:
         Variables:
           OPENAQ_API_KEY: !Ref OpenAQKey
+          AIR_VALIDATION_REPORT_PATH: !Ref ValidationReportPath
       Policies:
         - Statement:
             - Effect: Allow
@@ -92,6 +112,8 @@ Resources:
         Refresh:
           Type: ScheduleV2
           Properties:
+            Name: !Sub '${AWS::StackName}-hourly-refresh'
+            PermissionsBoundary: !If [UseRuntimeBoundary, !Ref RuntimeBoundaryArn, !Ref 'AWS::NoValue']
             ScheduleExpression: rate(1 hour)
             State: !Ref ScheduleState
             RetryPolicy: {MaximumRetryAttempts: 1}

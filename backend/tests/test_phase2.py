@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -158,3 +159,58 @@ class PhaseTwo(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.save(data)
         self.assertFalse(replays.directory().exists())
+
+    def measured_bundle(self):
+        """Simulated complete hourly station fields with a retrospective capture."""
+        bundle = self.bundle()
+        snapshot = bundle["snapshot"]
+        series = []
+        for hour in snapshot["hourly_curve"]:
+            stamp = service.utc(hour["time_utc"])
+            rows = [dict(row, observed_at_utc=hour["time_utc"], unit="µg/m³", coverage_pct=100,
+                         interval_start_utc=service.iso(stamp - timedelta(hours=1)))
+                    for row in snapshot["stations"]]
+            series.extend(rows)
+            hour["pm25_ug_m3"] = sum(row["pm25_ug_m3"] for row in rows) / len(rows)
+        snapshot["stations"] = series[:len(snapshot["stations"])]
+        snapshot["station_series"] = series
+        snapshot["provenance"] = {"hourly_curve_kind": "recorded_monitor_mean", "forecast_issued_at_utc": None}
+        snapshot["fetched_at_utc"] = service.iso(service.utc(snapshot["anchor_utc"]) + timedelta(days=1))
+        bundle["manifest"]["forecast_issued_at_utc"] = None
+        bundle.pop("options")
+        return bundle
+
+    def test_measured_replay_and_frontend_trip(self):
+        bundle = self.measured_bundle()
+        self.assertEqual(self.save(bundle), "test")
+        request = replays.catalog()["items"][0]["request"]
+        context = service.context(request, {})
+        self.assertIsNone(context["replay"]["forecast_issued_at_utc"])
+        self.assertEqual(context["demo_trip"]["mode"], request["mode"])
+        self.assertEqual([row["coord"] for row in context["landmarks"]], [request["start"], request["end"]])
+        with patch.object(adapters, "candidates") as provider:
+            result = service.compare(request, {})
+            self.assertEqual(len(result["options"]), 8)
+            provider.assert_not_called()
+        self.assertEqual(context["fetched_at_utc"], bundle["snapshot"]["fetched_at_utc"])
+
+    def test_measured_replay_rejects_invalid_temporal_metadata(self):
+        for mutate in (lambda b: b["snapshot"]["station_series"].pop(),
+                       lambda b: b["snapshot"]["hourly_curve"][0].update(pm25_ug_m3=0),
+                       lambda b: b["snapshot"].update(fetched_at_utc=b["snapshot"]["anchor_utc"]),
+                       lambda b: b["manifest"].update(forecast_issued_at_utc=b["snapshot"]["anchor_utc"]),
+                       lambda b: b["snapshot"]["station_series"][-1].update(interval_start_utc="2020-01-01T00:00:00Z")):
+            bundle = self.measured_bundle()
+            mutate(bundle)
+            with self.assertRaises(ValueError):
+                replays.validate(bundle, "test")
+
+    def test_run_pace_cache_identity_and_recorded_assumptions(self):
+        query = self.demo["query"]
+        with patch.dict("os.environ", {"RUN_SPEED_KMH": "8"}):
+            first = service.route_key(**query)
+        with patch.dict("os.environ", {"RUN_SPEED_KMH": "10"}):
+            self.assertNotEqual(first, service.route_key(**query))
+            snapshot = dict(self.demo["snapshot"], data_mode="recorded")
+            route = {"distance_m": 1000, "duration_s": 450, "run_speed_km_h": 8}
+            self.assertEqual(service.assumptions_for(snapshot, "run", [route])["run_speed_km_h"], 8)

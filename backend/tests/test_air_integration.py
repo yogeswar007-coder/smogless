@@ -9,6 +9,7 @@ from api import adapters, service
 from api.cache import Cache
 from api.http import handler
 from api.synthetic import SyntheticAdapters, rank_saved
+from routing.segments import build_route
 
 
 class AirApiIntegrationTests(unittest.TestCase):
@@ -24,8 +25,11 @@ class AirApiIntegrationTests(unittest.TestCase):
         event = {"requestContext": {"http": {"method": "POST"}}, "rawPath": "/v1/compare",
                  "body": json.dumps(query)}
         standin = SyntheticAdapters(fixture, "standard")
+        candidates = [build_route(route["geometry"]["coordinates"], route["distance_m"],
+                                  route["duration_s"], "run", "foot-walking", run_speed_kmh=8)
+                      for route in standin.get_candidate_routes(query["start"], query["end"], query["mode"])]
         with patch("api.service.time.time", return_value=timestamp), patch.object(service, "cache", cache), \
-                patch.object(adapters, "candidates", side_effect=standin.get_candidate_routes) as router, \
+                patch.object(adapters, "candidates", return_value=candidates) as router, \
                 patch.object(adapters, "rank", side_effect=rank_saved):
             cache.publish(snapshot, service.validate_snapshot(snapshot, "live"))
             first = handler(event)
@@ -42,7 +46,7 @@ class AirApiIntegrationTests(unittest.TestCase):
         self.assertEqual(body["assumptions"]["breathing_rate_l_min"], 50)
         # M2's running pace is passed on so the frontend can state it.
         self.assertEqual(body["assumptions"]["run_speed_km_h"], 8.0)
-        routes = {route["route_id"]: route for route in standin.get_candidate_routes(query["start"], query["end"], query["mode"])}
+        routes = {route["route_id"]: route for route in candidates}
         for option in body["options"]:
             for score in option["scores"]:
                 expected = adapters.score(routes[score["route_id"]], option["departure_utc"], query["mode"], snapshot)

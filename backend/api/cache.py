@@ -12,6 +12,8 @@ def encode(value):
 
 def route_key(start, end, mode):
     identity = [start, end, mode, os.getenv("ROUTER_VERSION", "ors-v1")]
+    if mode == "run":
+        identity.append(os.getenv("RUN_SPEED_KMH", "8").strip() or "8")
     return "ROUTE#" + hashlib.sha256(encode(identity).encode()).hexdigest()
 
 
