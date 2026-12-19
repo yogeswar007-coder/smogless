@@ -20,6 +20,11 @@ Parameters:
     Type: String
     Default: DISABLED
     AllowedValues: [ENABLED, DISABLED]
+  PlacesEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Enable GET /v1/places via Amazon Location Service (geo-places:SearchText)
   OrsKey:
     Type: String
     NoEcho: true
@@ -66,6 +71,7 @@ Resources:
           ALLOWED_ORIGIN: !Ref FrontendOrigin
           ORS_API_KEY: !Ref OrsKey
           RUN_SPEED_KMH: !Ref RunSpeedKmh
+          PLACES_ENABLED: !Ref PlacesEnabled
       Policies:
         - Statement:
             - Effect: Allow
@@ -76,7 +82,10 @@ Resources:
               Resource: !GetAtt Data.Arn
               Condition:
                 'ForAllValues:StringLike':
-                  dynamodb:LeadingKeys: ['ROUTE#*']
+                  dynamodb:LeadingKeys: ['ROUTE#*', 'PLACE#*']
+            - Effect: Allow
+              Action: geo-places:SearchText
+              Resource: !Sub 'arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default'
       Events:
         Compare:
           Type: HttpApi
@@ -84,6 +93,9 @@ Resources:
         Context:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/context, Method: GET}
+        Places:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/places, Method: GET}
         Replays:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/replays, Method: GET}

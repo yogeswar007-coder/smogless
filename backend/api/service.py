@@ -6,7 +6,7 @@ from threading import Lock
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import adapters
+from . import adapters, places as places_adapter
 from .adapters import Problem
 from .synthetic import SyntheticAdapters
 from .cache import connect, route_key
@@ -17,6 +17,7 @@ scheduler = None
 _ROUTE_LOCKS = [Lock() for _ in range(64)]
 
 BOUNDS = [77.17, 28.57, 77.26, 28.66]
+PLACES_BUFFER_DEG = places_adapter.PLACES_BUFFER_DEG
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
@@ -347,6 +348,12 @@ def assumptions_for(snapshot, mode, routes):
                           for speed, route in zip(speeds, routes)):
             result["run_speed_km_h"] = speeds[0]
     return result
+
+
+def places(query, log):
+    return places_adapter.search_places(
+        query, log, cache=cache, bounds=BOUNDS, buffer_deg=PLACES_BUFFER_DEG
+    )
 
 
 def health():

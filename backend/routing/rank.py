@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 
@@ -112,4 +113,112 @@ def summarize_comparison(
         "reduction_pct": reduction_pct,
         "incomplete": len(valid_doses) < len(routes),
         "similar": similar,
+    }
+
+
+def _parse_aware_utc(value: str | datetime, field_name: str) -> datetime:
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str) and value.strip():
+        try:
+            dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"Invalid ISO-8601 timestamp for {field_name}: {value!r}") from exc
+    else:
+        raise ValueError(f"{field_name} must be a timezone-aware datetime or ISO-8601 string.")
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(f"{field_name} must include a timezone offset.")
+    return dt.astimezone(timezone.utc)
+
+
+def _format_utc(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def recommend_by_arrival_deadline(
+    routes: Sequence[dict[str, Any]],
+    options: Sequence[dict[str, Any]],
+    arrival_deadline_utc: str | datetime,
+    *,
+    similar_threshold_pct: float = 2.0,
+) -> dict[str, Any]:
+    """Recommend the feasible (route, departure) pair with lowest estimated dose.
+
+    Evaluates every route in every option directly against arrival_deadline_utc so a
+    slower lowest-dose route that misses the deadline never hides a faster feasible
+    alternative in the same departure slot. Missing/unavailable doses are ignored.
+
+    Tie-breaks:
+    - recommended: (dose_ug, duration_s, -departure_timestamp, route_id)
+    - latest_feasible: (-departure_timestamp, duration_s, route_id)
+    """
+    if not _is_valid_nonnegative(similar_threshold_pct):
+        raise ValueError("similar_threshold_pct must be a non-negative finite number.")
+    durations = _index_routes(routes)
+    deadline_dt = _parse_aware_utc(arrival_deadline_utc, "arrival_deadline_utc")
+
+    feasible_count = 0
+    scored_feasible: list[tuple[dict[str, Any], float]] = []
+    for option in options:
+        if not isinstance(option, dict):
+            raise ValueError("Each option entry must be a dict.")
+        departure_dt = _parse_aware_utc(option.get("departure_utc"), "departure_utc")
+        departure_ts = departure_dt.timestamp()
+        valid_doses = _index_valid_doses(durations, option.get("scores", []))
+        for route_id, duration_s in durations.items():
+            arrival_dt = departure_dt + timedelta(seconds=duration_s)
+            if arrival_dt > deadline_dt:
+                continue
+            feasible_count += 1
+            if route_id not in valid_doses:
+                continue
+            entry = {
+                "route_id": route_id,
+                "departure_utc": _format_utc(departure_dt),
+                "arrival_utc": _format_utc(arrival_dt),
+                "duration_s": duration_s,
+                "dose_ug": valid_doses[route_id],
+                "slack_s": round((deadline_dt - arrival_dt).total_seconds(), 3),
+            }
+            scored_feasible.append((entry, departure_ts))
+
+    if not scored_feasible:
+        return {
+            "arrival_deadline_utc": _format_utc(deadline_dt),
+            "feasible_count": feasible_count,
+            "scored_feasible_count": 0,
+            "recommended": None,
+            "latest_feasible": None,
+            "reduction_vs_latest_pct": None,
+            "similar_to_latest": False,
+            "reason": "no_feasible_scores" if feasible_count > 0 else "no_feasible_departure",
+        }
+
+    recommended, _ = min(
+        scored_feasible,
+        key=lambda item: (item[0]["dose_ug"], item[0]["duration_s"], -item[1], item[0]["route_id"]),
+    )
+    latest_feasible, _ = min(
+        scored_feasible,
+        key=lambda item: (-item[1], item[0]["duration_s"], item[0]["route_id"]),
+    )
+
+    reduction_pct: float | None = None
+    similar = False
+    latest_dose = latest_feasible["dose_ug"]
+    if latest_dose > 0:
+        raw_reduction = 100.0 * (latest_dose - recommended["dose_ug"]) / latest_dose
+        reduction_pct = round(raw_reduction, 2)
+        if similar_threshold_pct > 0 and abs(raw_reduction) < similar_threshold_pct:
+            similar = True
+
+    return {
+        "arrival_deadline_utc": _format_utc(deadline_dt),
+        "feasible_count": feasible_count,
+        "scored_feasible_count": len(scored_feasible),
+        "recommended": recommended,
+        "latest_feasible": latest_feasible,
+        "reduction_vs_latest_pct": reduction_pct,
+        "similar_to_latest": similar,
+        "reason": None,
     }

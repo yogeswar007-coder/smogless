@@ -10,6 +10,7 @@ from .cache import Cache, encode
 
 class LocalCache(Cache):
     MAX_ROUTES = 256
+    MAX_PLACES = 256
 
     def __init__(self, path):
         self.path = Path(path)
@@ -52,3 +53,8 @@ class LocalCache(Cache):
                     SELECT pk FROM documents WHERE pk GLOB 'ROUTE#*'
                     ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET ?
                 )""", (self.MAX_ROUTES,))
+            elif key.startswith("PLACE#"):
+                db.execute("""DELETE FROM documents WHERE pk IN (
+                    SELECT pk FROM documents WHERE pk GLOB 'PLACE#*'
+                    ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET ?
+                )""", (self.MAX_PLACES,))

@@ -8,7 +8,7 @@ from .provider import (
     get_candidate_routes,
     parse_ors_geojson,
 )
-from .rank import rank_candidates, summarize_comparison
+from .rank import rank_candidates, recommend_by_arrival_deadline, summarize_comparison
 from .segments import (
     DEFAULT_RUN_SPEED_KMH,
     MAX_ROUTE_DISTANCE_M,
@@ -38,6 +38,7 @@ __all__ = [
     "haversine_m",
     "parse_ors_geojson",
     "rank_candidates",
+    "recommend_by_arrival_deadline",
     "stable_route_id",
     "summarize_comparison",
     "validate_route",
