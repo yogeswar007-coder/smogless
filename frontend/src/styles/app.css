@@ -1,0 +1,312 @@
+/* Base, app shell layout and shared controls. Component styles live next to components. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--haze);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+  margin: 0;
+}
+
+/* No one-word last lines. */
+p {
+  text-wrap: pretty;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- App shell ---------- */
+
+.app {
+  display: grid;
+  grid-template-rows: var(--header-h) minmax(0, 1fr);
+  grid-template-columns: var(--panel-w) minmax(0, 1fr);
+  grid-template-areas:
+    "header header"
+    "panel map";
+  height: 100%;
+}
+
+.app-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  padding: 0 var(--s5);
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.wordmark h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/* Breath on a cold morning: three strokes of vapour. */
+.wordmark-mark {
+  width: 24px;
+  height: 24px;
+  align-self: center;
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.wordmark-mark .breath-1 {
+  stroke: var(--ink);
+}
+
+.wordmark-mark .breath-2 {
+  stroke: var(--lower-dose);
+}
+
+.wordmark-mark .breath-3 {
+  stroke: var(--rule-strong);
+}
+
+.wordmark p {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-map {
+  grid-area: map;
+  position: relative;
+  min-height: 0;
+}
+
+.app-panel {
+  grid-area: panel;
+  /* Positioned so visually hidden (absolute) children stay inside the
+     scroll area instead of stretching the page. */
+  position: relative;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--rule);
+}
+
+.panel-section {
+  padding: var(--s5);
+  border-bottom: 1px solid var(--rule);
+}
+
+.panel-section:last-child {
+  border-bottom: 0;
+}
+
+/* ---------- Data badge: always visible, but quiet ---------- */
+
+.data-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.data-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.data-badge[data-mode="synthetic"] {
+  color: var(--caution);
+}
+
+.data-badge[data-mode="recorded"] {
+  color: var(--ink-muted);
+}
+
+.data-badge[data-mode="live"] {
+  color: var(--lower-dose-ink);
+}
+
+/* ---------- Buttons ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0 var(--s4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.button-primary:hover {
+  background: #2c3746;
+}
+
+.button-secondary {
+  background: var(--surface-raised);
+  border-color: var(--rule-strong);
+}
+
+.button-secondary:hover {
+  border-color: var(--ink-muted);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+}
+
+.button-primary:disabled {
+  background: var(--haze);
+  border-color: var(--rule);
+  color: var(--ink-muted);
+}
+
+.button-secondary:disabled {
+  opacity: 0.55;
+}
+
+/* ---------- Status text ---------- */
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  align-items: flex-start;
+}
+
+.status-error {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+/* ---------- Phones: map on top, the panel slides over it like a sheet ---------- */
+
+@media (max-width: 820px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--header-h) 40vh auto;
+    grid-template-areas:
+      "header"
+      "map"
+      "panel";
+    height: auto;
+    min-height: 100%;
+  }
+
+  .app-panel {
+    z-index: 2;
+    margin-top: -16px;
+    overflow: visible;
+    border-right: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -1px 0 var(--rule), 0 -6px 16px rgb(22 32 44 / 0.08);
+  }
+
+  .wordmark p {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .panel-section {
+    padding: var(--s5) var(--s4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+/* ---------- AQI band: swatch + name, shared by results and trust ---------- */
+
+.air-band {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.air-band-swatch {
+  flex: none;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(27 36 48 / 0.2);
+}
+
+.air-band-value {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--ink-muted);
+}

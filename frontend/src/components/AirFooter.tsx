@@ -1,0 +1,139 @@
+/**
+ * The bottom of the panel: how bad the air is today in one line, any
+ * caveats once, and a "How we estimate" link that opens a short dialog with
+ * the method, how accurate it is, and the sources.
+ *
+ * Every number comes from the context or compare payload; a sentence whose
+ * number is missing is left out, never filled in.
+ */
+import "./AirFooter.css";
+import { useRef } from "react";
+import type { CompareResponse, ContextResponse } from "../api/types";
+import { formatDateIST, formatTimeIST } from "../lib/format";
+import AirBand from "./AirBand";
+import { testedOn, typicalErrorPct } from "../lib/aqi";
+import { runPaceNote } from "../lib/compare";
+
+interface AirFooterProps {
+  context: ContextResponse;
+  results: CompareResponse | null;
+}
+
+/** The middle station reading: what most of the zone is breathing. */
+function medianReading(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+function partOfDay(utc: string): string {
+  const d = new Date(utc);
+  const istHour = Math.floor(((d.getUTCHours() * 60 + d.getUTCMinutes() + 330) % 1440) / 60); // IST = UTC + 5:30
+  if (istHour < 12) return "this morning";
+  if (istHour < 17) return "this afternoon";
+  return "this evening";
+}
+
+/** "at 06:00", "at 06:00 on 18 Dec", or "12 min ago", depending on the data. */
+function when(context: ContextResponse): string {
+  if (context.data_mode === "live") {
+    const times = context.stations.map((s) => Date.parse(s.observed_at_utc)).filter(Number.isFinite);
+    const minutes = times.length ? Math.round((Date.now() - Math.max(...times)) / 60_000) : -1;
+    if (minutes >= 0 && minutes < 90) return `${minutes} min ago`;
+  }
+  const time = `at ${formatTimeIST(context.anchor_utc)}`;
+  return context.data_mode === "recorded" ? `${time} on ${formatDateIST(context.anchor_utc)}` : time;
+}
+
+export default function AirFooter({ context, results }: AirFooterProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const readings = context.stations.map((s) => s.pm25_ug_m3).filter((v): v is number => v !== null);
+  const typical = medianReading(readings);
+  const synthetic = context.data_mode === "synthetic";
+  const errorPct = context.validation ? typicalErrorPct(context.validation) : null;
+  const tested = context.validation ? testedOn(context.validation) : null;
+
+  // Each caveat once. The synthetic one is said in our words, here and in the header badge.
+  const caveats = [...new Set([...context.warnings, ...(results?.warnings ?? [])])].filter(
+    (w) => !(synthetic && /synthetic/i.test(w)),
+  );
+
+  return (
+    <footer className="panel-section air-footer">
+      {typical !== null ? (
+        <p className="air-footer-now">
+          <span className="air-footer-band">
+            <AirBand pm25={typical} showValue={false} /> air {partOfDay(context.anchor_utc)}
+          </span>
+          <span className="air-footer-source">
+            From {readings.length} air {readings.length === 1 ? "station" : "stations"} {when(context)}.
+          </span>
+        </p>
+      ) : (
+        <p className="air-footer-now">No air station readings right now.</p>
+      )}
+
+      {(synthetic || caveats.length > 0) && (
+        <ul className="air-footer-caveats">
+          {synthetic && <li>Demo data: the air numbers are made up to show how it works.</li>}
+          {caveats.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+
+      <button type="button" className="air-footer-link" onClick={() => dialog.current?.showModal()}>
+        How we estimate
+      </button>
+
+      <dialog
+        ref={dialog}
+        className="about-dialog"
+        aria-labelledby="about-title"
+        onClick={(e) => {
+          // A click on the backdrop (the dialog element itself) closes it.
+          if (e.target === e.currentTarget) dialog.current?.close();
+        }}
+      >
+        <div className="about-dialog-body">
+          <h2 id="about-title" className="about-title">
+            How we estimate
+          </h2>
+          <p>
+            We split each route into short stretches and estimate the pollution on each one from nearby air stations,
+            for the time you&rsquo;d reach it. Then we add it up for how hard you&rsquo;re breathing and for how long.
+          </p>
+          <p>
+            {errorPct !== null
+              ? `To test this, we hid one air station at a time and estimated its reading from the others. We were usually within about ${Math.round(errorPct)}% of the real reading${tested ? ` (readings from ${tested})` : ""}.`
+              : "We haven't tested these estimates against real stations yet."}
+            {synthetic && errorPct !== null && " (This test uses the demo data too.)"}
+          </p>
+          {results?.assumptions.run_speed_km_h != null && <p>{runPaceNote(results)}</p>}
+          <p>Air levels use India&rsquo;s AQI bands for PM2.5. This compares routes; it isn&rsquo;t medical advice.</p>
+          <p className="about-sources">
+            Data from{" "}
+            {context.sources.map((s, i) => (
+              <span key={s.name}>
+                {s.url ? (
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    {s.name}
+                  </a>
+                ) : (
+                  s.name
+                )}
+                {i < context.sources.length - 2 ? ", " : i === context.sources.length - 2 ? " and " : "."}
+              </span>
+            ))}
+          </p>
+          <form method="dialog">
+            <button type="submit" className="button button-primary about-close">
+              Close
+            </button>
+          </form>
+        </div>
+      </dialog>
+    </footer>
+  );
+}

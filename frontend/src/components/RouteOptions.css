@@ -1,0 +1,104 @@
+/* Route choices, listed like ride options: name and one comparison on the left, time on the right. */
+
+.route-options-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.route-option {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+  padding: 14px var(--s4) 14px 12px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 120ms ease;
+}
+
+.route-option:hover {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+/* Picked: a solid ink outline, as ride apps mark the chosen ride. */
+.route-option[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.route-option-swatch {
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--alternative);
+}
+
+.route-option[data-role="fastest"] .route-option-swatch {
+  background: var(--fastest);
+}
+
+.route-option[data-role="lower"] .route-option-swatch,
+.route-option[data-role="both"] .route-option-swatch {
+  background: var(--lower-dose);
+}
+
+/* Other routes are dashed on the map; echo that here. */
+.route-option[data-role="alternative"] .route-option-swatch {
+  background: repeating-linear-gradient(to bottom, var(--alternative) 0 6px, transparent 6px 10px);
+}
+
+.route-option-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.route-option-name {
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.route-option-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s3);
+  font-size: var(--text-sm);
+}
+
+.route-option-better {
+  color: var(--lower-dose-ink);
+  font-weight: 650;
+}
+
+.route-option-worse {
+  color: var(--caution);
+  font-weight: 600;
+}
+
+.route-option-none {
+  color: var(--ink-muted);
+}
+
+.route-option-distance {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.route-option-quality {
+  color: var(--caution);
+  font-size: var(--text-xs);
+}
+
+.route-option-time {
+  font-size: var(--text-lg);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}

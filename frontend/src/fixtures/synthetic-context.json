@@ -1,0 +1,331 @@
+{
+ "request_id": "fixture-context-001",
+ "snapshot_id": "fixture-001",
+ "data_mode": "synthetic",
+ "anchor_utc": "2026-12-18T00:30:00Z",
+ "fetched_at_utc": "2026-12-18T00:40:00Z",
+ "model_version": "idw-v1",
+ "pilot": {
+  "name": "Central Delhi pilot (India Gate to Lodhi Road)",
+  "bbox": [
+   77.195,
+   28.575,
+   77.258,
+   28.625
+  ],
+  "max_route_m": 10000
+ },
+ "modes": [
+  {
+   "mode": "walk",
+   "available": true,
+   "breathing_rate_l_min": 20,
+   "note": null
+  },
+  {
+   "mode": "run",
+   "available": true,
+   "breathing_rate_l_min": 50,
+   "note": "Uses walking paths at an assumed 8 km/h running pace."
+  },
+  {
+   "mode": "cycle",
+   "available": false,
+   "breathing_rate_l_min": 40,
+   "note": "Cycling routes are not verified yet."
+  }
+ ],
+ "landmarks": [
+  {
+   "id": "india-gate",
+   "name": "India Gate",
+   "coord": [
+    77.2295,
+    28.6129
+   ]
+  },
+  {
+   "id": "lodhi-garden",
+   "name": "Lodhi Garden",
+   "coord": [
+    77.2197,
+    28.5918
+   ]
+  },
+  {
+   "id": "khan-market",
+   "name": "Khan Market",
+   "coord": [
+    77.2273,
+    28.6003
+   ]
+  },
+  {
+   "id": "humayuns-tomb",
+   "name": "Humayun's Tomb",
+   "coord": [
+    77.2507,
+    28.5933
+   ]
+  },
+  {
+   "id": "jln-stadium",
+   "name": "Jawaharlal Nehru Stadium",
+   "coord": [
+    77.2344,
+    28.5828
+   ]
+  },
+  {
+   "id": "safdarjung-tomb",
+   "name": "Safdarjung's Tomb",
+   "coord": [
+    77.2106,
+    28.5893
+   ]
+  }
+ ],
+ "demo_trip": {
+  "start_id": "india-gate",
+  "end_id": "lodhi-garden",
+  "mode": "run"
+ },
+ "replays": [],
+ "stations": [
+  {
+   "station_id": "syn-a",
+   "name": "Synthetic station A",
+   "lon": 77.205,
+   "lat": 28.615,
+   "pm25_ug_m3": 212,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  },
+  {
+   "station_id": "syn-b",
+   "name": "Synthetic station B",
+   "lon": 77.242,
+   "lat": 28.608,
+   "pm25_ug_m3": 238,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  },
+  {
+   "station_id": "syn-c",
+   "name": "Synthetic station C",
+   "lon": 77.216,
+   "lat": 28.588,
+   "pm25_ug_m3": 176,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  },
+  {
+   "station_id": "syn-d",
+   "name": "Synthetic station D",
+   "lon": 77.248,
+   "lat": 28.584,
+   "pm25_ug_m3": 251,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  },
+  {
+   "station_id": "syn-e",
+   "name": "Synthetic station E",
+   "lon": 77.23,
+   "lat": 28.599,
+   "pm25_ug_m3": 194,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  },
+  {
+   "station_id": "syn-f",
+   "name": "Synthetic station F",
+   "lon": 77.199,
+   "lat": 28.596,
+   "pm25_ug_m3": 169,
+   "observed_at_utc": "2026-12-18T00:30:00Z",
+   "provider": "Synthetic fixture"
+  }
+ ],
+ "validation": {
+  "method": "Leave-one-station-out IDW (p = 2, 5 nearest)",
+  "sample_count": 24,
+  "station_count": 6,
+  "mae_ug_m3": 11.8,
+  "rmse_ug_m3": 14.6,
+  "baseline_method": "Nearest station",
+  "baseline_mae_ug_m3": 22.6,
+  "generated_at_utc": "2026-12-18T00:45:00Z",
+  "rows": [
+   {
+    "station_id": "syn-a",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 209.9,
+    "predicted": 190.3
+   },
+   {
+    "station_id": "syn-a",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 194.1,
+    "predicted": 196.1
+   },
+   {
+    "station_id": "syn-a",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 181.3,
+    "predicted": 181.7
+   },
+   {
+    "station_id": "syn-a",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 173.0,
+    "predicted": 148.9
+   },
+   {
+    "station_id": "syn-b",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 237.1,
+    "predicted": 255.4
+   },
+   {
+    "station_id": "syn-b",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 220.4,
+    "predicted": 227.5
+   },
+   {
+    "station_id": "syn-b",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 210.4,
+    "predicted": 204.6
+   },
+   {
+    "station_id": "syn-b",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 189.7,
+    "predicted": 209.8
+   },
+   {
+    "station_id": "syn-c",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 171.7,
+    "predicted": 150.3
+   },
+   {
+    "station_id": "syn-c",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 169.2,
+    "predicted": 151.3
+   },
+   {
+    "station_id": "syn-c",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 156.5,
+    "predicted": 149.4
+   },
+   {
+    "station_id": "syn-c",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 139.1,
+    "predicted": 114.4
+   },
+   {
+    "station_id": "syn-d",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 253.2,
+    "predicted": 249.1
+   },
+   {
+    "station_id": "syn-d",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 237.0,
+    "predicted": 234.4
+   },
+   {
+    "station_id": "syn-d",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 224.4,
+    "predicted": 235.5
+   },
+   {
+    "station_id": "syn-d",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 206.7,
+    "predicted": 208.1
+   },
+   {
+    "station_id": "syn-e",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 196.8,
+    "predicted": 184.9
+   },
+   {
+    "station_id": "syn-e",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 177.8,
+    "predicted": 173.2
+   },
+   {
+    "station_id": "syn-e",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 166.5,
+    "predicted": 165.9
+   },
+   {
+    "station_id": "syn-e",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 161.1,
+    "predicted": 175.9
+   },
+   {
+    "station_id": "syn-f",
+    "time_utc": "2026-12-18T00:30:00Z",
+    "observed": 173.5,
+    "predicted": 163.1
+   },
+   {
+    "station_id": "syn-f",
+    "time_utc": "2026-12-18T01:30:00Z",
+    "observed": 160.0,
+    "predicted": 164.5
+   },
+   {
+    "station_id": "syn-f",
+    "time_utc": "2026-12-18T02:30:00Z",
+    "observed": 152.8,
+    "predicted": 177.7
+   },
+   {
+    "station_id": "syn-f",
+    "time_utc": "2026-12-18T03:30:00Z",
+    "observed": 140.5,
+    "predicted": 115.9
+   }
+  ]
+ },
+ "sources": [
+  {
+   "name": "OpenAQ",
+   "url": "https://openaq.org",
+   "role": "Station PM2.5 measurements"
+  },
+  {
+   "name": "Open-Meteo (CAMS)",
+   "url": "https://open-meteo.com/en/docs/air-quality-api",
+   "role": "Hourly regional PM2.5 forecast"
+  },
+  {
+   "name": "openrouteservice",
+   "url": "https://openrouteservice.org",
+   "role": "Route alternatives"
+  },
+  {
+   "name": "OpenStreetMap contributors",
+   "url": "https://www.openstreetmap.org/copyright",
+   "role": "Map and route data"
+  }
+ ],
+ "warnings": [
+  "Synthetic demo data: every number here is illustrative, not a Delhi measurement."
+ ]
+}

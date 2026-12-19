@@ -1,0 +1,88 @@
+/* Today's air in one line, caveats once, and the way into the method. */
+
+.air-footer {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.air-footer-now {
+  display: grid;
+  gap: 2px;
+}
+
+.air-footer-band {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.air-footer-band .air-band {
+  font-weight: 650;
+}
+
+.air-footer-caveats {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  color: var(--caution);
+}
+
+.air-footer-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ---------- Dialog: the one place with a shadow ---------- */
+
+.about-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgb(22 32 44 / 0.22);
+}
+
+.about-dialog::backdrop {
+  background: rgb(22 32 44 / 0.4);
+}
+
+.about-dialog-body {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.about-title {
+  font-size: var(--text-lg);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.about-sources {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.about-sources a {
+  color: inherit;
+}
+
+.about-close {
+  margin-top: var(--s2);
+}

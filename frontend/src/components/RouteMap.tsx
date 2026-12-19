@@ -1,0 +1,605 @@
+/**
+ * The map: basemap, pilot-zone mask, stations, trip endpoints and routes.
+ *
+ * The MapLibre instance is created exactly once. Later prop changes update
+ * GeoJSON sources and DOM markers in place, so the map never resets or
+ * flickers. It only re-frames when a *new* comparison arrives, never when
+ * the departure slot or the selected route changes.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Map as MlMap, Marker, NavigationControl, Popup, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+// MapLibre finds its web worker relative to its own file, which breaks once a
+// bundler moves files around. Vite bundles the worker and hands us its URL.
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import type { Feature, FeatureCollection, LineString as GeoLine, Polygon } from "geojson";
+import "maplibre-gl/dist/maplibre-gl.css";
+import "./RouteMap.css";
+import type { DepartureOption, LonLat, Route, Station } from "../api/types";
+import type { Endpoint, Which } from "../state";
+import { loadBasemapStyle } from "../lib/basemap";
+import { pm25Band } from "../lib/aqi";
+import { formatDateIST, formatPm25, formatTimeIST } from "../lib/format";
+import { boundsOf, haversineM, type BBox } from "../lib/geo";
+import { ROLE_LABEL, formatMinutes, routeRole, type RouteRole } from "../lib/compare";
+
+setWorkerUrl(maplibreWorkerUrl);
+
+// Colours mirror tokens.css; MapLibre paint properties need literal values.
+const COLOR = {
+  fastest: "#1F4E9C",
+  lower: "#00826F",
+  alternative: "#76808D",
+  casing: "#FFFFFF",
+  maskFill: "#E9ECEF",
+  maskEdge: "#5A6472",
+};
+
+interface RouteMapProps {
+  bbox: BBox;
+  pilotName: string;
+  stations: Station[];
+  start: Endpoint | null;
+  end: Endpoint | null;
+  picking: Which | null;
+  routes: Route[] | null;
+  option: DepartureOption | undefined;
+  selectedRouteId: string | null;
+  onMapClick: (point: LonLat) => void;
+  /** Returns false if the drop was rejected, so the marker snaps back. */
+  onEndpointDrag: (which: Which, point: LonLat) => boolean;
+  onEndpointRemove: (which: Which) => void;
+  onRouteSelect: (routeId: string) => void;
+  onCancelPicking: () => void;
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers
+// ---------------------------------------------------------------------------
+
+/** A world-sized polygon with the pilot zone cut out, used to dim everything outside it. */
+function outsideMask([w, s, e, n]: BBox): Feature<Polygon> {
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]],
+        [[w, s], [w, n], [e, n], [e, s], [w, s]],
+      ],
+    },
+  };
+}
+
+function padBBox([w, s, e, n]: BBox, fraction: number): BBox {
+  const dx = (e - w) * fraction;
+  const dy = (n - s) * fraction;
+  return [w - dx, s - dy, e + dx, n + dy];
+}
+
+/** Draw order: alternatives at the bottom, the selected route on top. */
+const ROLE_ORDER: Record<RouteRole, number> = { alternative: 0, fastest: 1, lower: 2, both: 3 };
+
+function routeFeatures(
+  routes: Route[],
+  option: DepartureOption | undefined,
+  selectedId: string | null,
+): FeatureCollection<GeoLine> {
+  return {
+    type: "FeatureCollection",
+    features: routes.map((r) => {
+      const role = routeRole(r.route_id, option);
+      const selected = r.route_id === selectedId;
+      return {
+        type: "Feature",
+        properties: { route_id: r.route_id, role, selected, sort: ROLE_ORDER[role] + (selected ? 10 : 0) },
+        geometry: r.geometry,
+      };
+    }),
+  };
+}
+
+/**
+ * Where to pin a route's label: the vertex in the middle half of the route
+ * that is farthest from every other route, so labels sit where lines diverge.
+ */
+function labelAnchor(route: Route, others: Route[]): LonLat {
+  const coords = route.geometry.coordinates;
+  const from = Math.floor(coords.length * 0.25);
+  const to = Math.max(from + 1, Math.ceil(coords.length * 0.75));
+  let best = coords[Math.floor(coords.length / 2)]!;
+  let bestDistance = -1;
+  for (let i = from; i < to; i++) {
+    const p = coords[i]!;
+    let nearest = Infinity;
+    for (const other of others) {
+      for (const q of other.geometry.coordinates) nearest = Math.min(nearest, haversineM(p, q));
+    }
+    if (nearest > bestDistance) {
+      bestDistance = nearest;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/** When labels collide, the more important one stays visible. */
+const LABEL_PRIORITY: Record<RouteRole, number> = { both: 3, lower: 2, fastest: 1, alternative: 0 };
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+const LABEL_OFFSET_Y = -8;
+const LABEL_EDGE_MARGIN = 8;
+
+/**
+ * Keep route labels readable: nudge a label sideways if it would cross the
+ * map edge, lift it above a start/destination label it would cover, then
+ * hide any label that still sits on top of a higher-priority one.
+ */
+function placeLabels(labels: { el: HTMLElement; marker: Marker; priority: number }[], container: HTMLElement) {
+  const bounds = container.getBoundingClientRect();
+  // Start and destination labels never move, so route labels work around them.
+  const shown: DOMRect[] = [...container.querySelectorAll<HTMLElement>(".endpoint-label")].map((e) => e.getBoundingClientRect());
+  for (const { el, marker } of [...labels].sort((a, b) => b.priority - a.priority)) {
+    el.style.visibility = "visible";
+    marker.setOffset([0, LABEL_OFFSET_Y]);
+    const natural = el.getBoundingClientRect();
+    const tooFarRight = natural.right - (bounds.right - LABEL_EDGE_MARGIN);
+    const tooFarLeft = bounds.left + LABEL_EDGE_MARGIN - natural.left;
+    const dx = Math.round(tooFarRight > 0 ? -tooFarRight : tooFarLeft > 0 ? tooFarLeft : 0);
+    if (dx !== 0) marker.setOffset([dx, LABEL_OFFSET_Y]);
+    let box = el.getBoundingClientRect();
+    const blocker = shown.find((other) => overlaps(box, other));
+    if (blocker) {
+      marker.setOffset([dx, LABEL_OFFSET_Y - Math.ceil(box.bottom - blocker.top + 4)]);
+      box = el.getBoundingClientRect();
+    }
+    if (box.top < bounds.top || shown.some((other) => overlaps(box, other))) {
+      el.style.visibility = "hidden";
+    } else {
+      shown.push(box);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// DOM marker builders (MapLibre markers are plain DOM elements)
+// ---------------------------------------------------------------------------
+
+function stationMarkerElement(station: Station): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "station-marker";
+  el.textContent = station.pm25_ug_m3 === null ? "–" : String(Math.round(station.pm25_ug_m3));
+  const band = pm25Band(station.pm25_ug_m3);
+  if (band) el.style.setProperty("--band", band.color);
+  el.setAttribute(
+    "aria-label",
+    `${station.name}: ${band ? `${band.label} air, ` : ""}PM2.5 ${formatPm25(station.pm25_ug_m3)}, measured ${formatTimeIST(station.observed_at_utc)} IST`,
+  );
+  if (station.pm25_ug_m3 === null) el.dataset.missing = "true";
+  return el;
+}
+
+function stationPopupContent(station: Station): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "station-popup";
+  const line = (className: string, text: string) => {
+    const p = document.createElement("p");
+    p.className = className;
+    p.textContent = text;
+    return p;
+  };
+  const band = pm25Band(station.pm25_ug_m3);
+  const source = station.provider ? ` Source: ${station.provider}.` : "";
+  root.append(
+    line("station-popup-name", station.name),
+    line("station-popup-value", band ? `${band.label} air: PM2.5 ${formatPm25(station.pm25_ug_m3)}` : `PM2.5 ${formatPm25(station.pm25_ug_m3)}`),
+    line(
+      "station-popup-meta",
+      `Measured ${formatTimeIST(station.observed_at_utc)} IST, ${formatDateIST(station.observed_at_utc)}.${source}`,
+    ),
+  );
+  return root;
+}
+
+/** A pin with its name and a remove button. The pin can be dragged; the button never starts a drag. */
+function endpointElement(which: Which, onRemove: () => void): HTMLDivElement {
+  const name = which === "start" ? "Start" : "Destination";
+  const el = document.createElement("div");
+  el.className = `endpoint endpoint-${which}`;
+  const pin = document.createElement("span");
+  pin.className = "endpoint-pin";
+  pin.title = "Drag to move";
+  const label = document.createElement("span");
+  label.className = "endpoint-label";
+  const text = document.createElement("span");
+  text.textContent = name;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "endpoint-remove";
+  remove.setAttribute("aria-label", `Remove ${name.toLowerCase()}`);
+  remove.title = `Remove ${name.toLowerCase()}`;
+  remove.textContent = "×";
+  remove.addEventListener("pointerdown", (e) => e.stopPropagation());
+  remove.addEventListener("mousedown", (e) => e.stopPropagation());
+  remove.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onRemove();
+  });
+  label.append(text, remove);
+  el.append(pin, label);
+  return el;
+}
+
+function routeLabelElement(route: Route, role: RouteRole, selected: boolean, onSelect: () => void): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "route-label";
+  el.dataset.role = role;
+  if (selected) el.dataset.selected = "true";
+  const name = document.createElement("span");
+  name.className = "route-label-name";
+  name.textContent = ROLE_LABEL[role];
+  const time = document.createElement("span");
+  time.className = "route-label-time";
+  time.textContent = formatMinutes(route.duration_s);
+  el.append(name, time);
+  el.setAttribute("aria-label", `${ROLE_LABEL[role]} route, ${formatMinutes(route.duration_s)}`);
+  el.setAttribute("aria-pressed", String(selected));
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onSelect();
+  });
+  return el;
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export default function RouteMap(props: RouteMapProps) {
+  const { bbox, pilotName, stations, start, end, picking, routes, option, selectedRouteId } = props;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  // Handlers bound once to the map read the latest props through this ref.
+  const latest = useRef(props);
+  latest.current = props;
+
+  // Create the map once.
+  useEffect(() => {
+    const controller = new AbortController();
+    let map: MlMap | null = null;
+
+    loadBasemapStyle(controller.signal)
+      .then((style) => {
+        if (!containerRef.current) return;
+        const m = new MlMap({
+          container: containerRef.current,
+          style,
+          bounds: bbox,
+          fitBoundsOptions: { padding: 40 },
+          maxBounds: padBBox(bbox, 0.6),
+          minZoom: 11,
+          maxZoom: 18,
+          attributionControl: { compact: false },
+          dragRotate: false,
+          pitchWithRotate: false,
+          touchPitch: false,
+        });
+        map = m;
+        m.touchZoomRotate.disableRotation();
+        m.addControl(new NavigationControl({ showCompass: false }), "top-left");
+        m.on("load", () => {
+          addOverlayLayers(m, bbox);
+          bindMapEvents(m, latest);
+          mapRef.current = m;
+          setReady(true);
+        });
+        m.on("error", (e) => console.warn("Map error", e.error?.message));
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        console.warn("Basemap failed to load", err);
+        setFailed(true);
+      });
+
+    return () => {
+      controller.abort();
+      map?.remove();
+      mapRef.current = null;
+      setReady(false);
+    };
+    // bbox is fixed for the lifetime of a context; a new pilot zone remounts the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Crosshair while picking; Escape cancels picking.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    map.getCanvas().style.cursor = picking ? "crosshair" : "";
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") latest.current.onCancelPicking();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ready, picking]);
+
+  // Station markers with hover/focus popovers.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 18, className: "br-popup", maxWidth: "240px" });
+    const markers = stations.map((station) => {
+      const el = stationMarkerElement(station);
+      const show = () =>
+        popup.setLngLat([station.lon, station.lat]).setDOMContent(stationPopupContent(station)).addTo(map);
+      const hide = () => popup.remove();
+      el.addEventListener("mouseenter", show);
+      el.addEventListener("focus", show);
+      el.addEventListener("mouseleave", hide);
+      el.addEventListener("blur", hide);
+      return new Marker({ element: el, anchor: "bottom" }).setLngLat([station.lon, station.lat]).addTo(map);
+    });
+    return () => {
+      popup.remove();
+      markers.forEach((m) => m.remove());
+    };
+  }, [ready, stations]);
+
+  // Draggable trip endpoints.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const markers: Marker[] = [];
+    const add = (which: Which, endpoint: Endpoint | null) => {
+      if (!endpoint) return;
+      const element = endpointElement(which, () => latest.current.onEndpointRemove(which));
+      const marker = new Marker({ element, anchor: "left", offset: [-9, 0], draggable: true })
+        .setLngLat(endpoint.coord)
+        .addTo(map);
+      marker.on("dragend", () => {
+        const { lng, lat } = marker.getLngLat();
+        if (!latest.current.onEndpointDrag(which, [lng, lat])) marker.setLngLat(endpoint.coord);
+      });
+      markers.push(marker);
+    };
+    add("start", start);
+    add("end", end);
+
+    // A label that would run off the right edge moves to the pin's left side.
+    const flipLabels = () => {
+      const width = map.getContainer().clientWidth;
+      for (const marker of markers) {
+        const el = marker.getElement();
+        const label = el.querySelector<HTMLElement>(".endpoint-label");
+        if (!label) continue;
+        const pinX = map.project(marker.getLngLat()).x;
+        el.toggleAttribute("data-flip", pinX + 15 + label.offsetWidth + LABEL_EDGE_MARGIN > width);
+      }
+    };
+    flipLabels();
+    map.on("move", flipLabels);
+    map.on("resize", flipLabels);
+    return () => {
+      map.off("move", flipLabels);
+      map.off("resize", flipLabels);
+      markers.forEach((m) => m.remove());
+    };
+  }, [ready, start, end]);
+
+  // Route lines follow the slot (roles can change) and the selection.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    map
+      .getSource<GeoJSONSource>("routes")
+      ?.setData(routes ? routeFeatures(routes, option, selectedRouteId) : { type: "FeatureCollection", features: [] });
+  }, [ready, routes, option, selectedRouteId]);
+
+  // Route labels, pinned where each route is most distinct from the others.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !routes) return;
+    const labelled = routes.map((route) => {
+      const role = routeRole(route.route_id, option);
+      const selected = route.route_id === selectedRouteId;
+      const others = routes.filter((r) => r.route_id !== route.route_id);
+      const el = routeLabelElement(route, role, selected, () => latest.current.onRouteSelect(route.route_id));
+      const marker = new Marker({ element: el, anchor: "bottom", offset: [0, LABEL_OFFSET_Y] })
+        .setLngLat(labelAnchor(route, others))
+        .addTo(map);
+      return { el, marker, priority: (selected ? 10 : 0) + LABEL_PRIORITY[role] };
+    });
+    const declutter = () => placeLabels(labelled, map.getContainer());
+    declutter();
+    map.on("moveend", declutter);
+    return () => {
+      map.off("moveend", declutter);
+      labelled.forEach(({ marker }) => marker.remove());
+    };
+  }, [ready, routes, option, selectedRouteId]);
+
+  // Frame a new set of routes once.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !routes || routes.length === 0) return;
+    const [w, s, e, n] = boundsOf(routes.flatMap((r) => r.geometry.coordinates));
+    // Padding scales with the map so routes fit on a phone as well as a monitor.
+    const { clientWidth, clientHeight } = map.getContainer();
+    const side = Math.round(Math.min(90, clientWidth * 0.1));
+    const vertical = Math.round(Math.min(110, clientHeight * 0.14));
+    // Start and destination labels sit to the right of their pins: leave room for them.
+    const right = Math.round(Math.min(clientWidth * 0.25, side + 120));
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding: { top: vertical, bottom: vertical + 24, left: side, right }, maxZoom: 16, duration: 600 },
+    );
+  }, [ready, routes]);
+
+  // Clearing the trip returns to the whole pilot zone, ready for new points.
+  const tripEmpty = !start && !end;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !tripEmpty) return;
+    map.fitBounds(bbox, { padding: 40, duration: 600 });
+    // Runs when the trip becomes empty, not on every bbox identity change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, tripEmpty]);
+
+  if (failed) {
+    return (
+      <div className="map-fallback" role="status">
+        <p className="map-fallback-title">The map could not load.</p>
+        <p>Check your connection and reload the page. You can still try the sample trip from the panel.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="map-frame">
+      <div
+        ref={containerRef}
+        className="route-map"
+        role="region"
+        aria-label={`Map of the ${pilotName}. Areas outside the pilot zone are dimmed.`}
+      />
+      {picking && (
+        <div className="pick-banner" role="status">
+          <span>
+            Click the map to set the <strong>{picking === "start" ? "start point" : "destination"}</strong>
+          </span>
+          <button type="button" className="pick-banner-cancel" onClick={props.onCancelPicking}>
+            Cancel
+          </button>
+        </div>
+      )}
+      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} />
+    </div>
+  );
+}
+
+/** Pilot mask and the three route layers, placed under the basemap's labels. */
+function addOverlayLayers(m: MlMap, bbox: BBox) {
+  const firstLabel = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
+
+  m.addSource("pilot-mask", { type: "geojson", data: outsideMask(bbox) });
+  m.addLayer({ id: "pilot-mask-fill", type: "fill", source: "pilot-mask", paint: { "fill-color": COLOR.maskFill, "fill-opacity": 0.78 } });
+  m.addLayer({ id: "pilot-mask-edge", type: "line", source: "pilot-mask", paint: { "line-color": COLOR.maskEdge, "line-width": 1.25, "line-dasharray": [3, 2] } });
+
+  m.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  m.addLayer(
+    {
+      id: "route-alternative",
+      type: "line",
+      source: "routes",
+      filter: ["==", ["get", "role"], "alternative"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": COLOR.alternative,
+        "line-width": ["case", ["get", "selected"], 4.5, 3],
+        "line-dasharray": [1.5, 1.5],
+      },
+    },
+    firstLabel,
+  );
+  m.addLayer(
+    {
+      id: "route-casing",
+      type: "line",
+      source: "routes",
+      filter: ["!=", ["get", "role"], "alternative"],
+      layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "sort"] },
+      paint: { "line-color": COLOR.casing, "line-width": ["case", ["get", "selected"], 11, 8] },
+    },
+    firstLabel,
+  );
+  m.addLayer(
+    {
+      id: "route-line",
+      type: "line",
+      source: "routes",
+      filter: ["!=", ["get", "role"], "alternative"],
+      layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "sort"] },
+      paint: {
+        "line-color": ["match", ["get", "role"], "fastest", COLOR.fastest, COLOR.lower],
+        "line-width": ["case", ["get", "selected"], 6.5, 4.5],
+      },
+    },
+    firstLabel,
+  );
+  // An invisible wide line on top: an easy click target for thin routes.
+  m.addLayer({
+    id: "route-hit",
+    type: "line",
+    source: "routes",
+    layout: { "line-cap": "round" },
+    paint: { "line-color": "#000", "line-opacity": 0, "line-width": 22 },
+  });
+}
+
+/** Clicks select a route when one is under the pointer, otherwise they place an endpoint. */
+function bindMapEvents(m: MlMap, latest: { current: RouteMapProps }) {
+  m.on("mouseenter", "route-hit", () => {
+    if (!latest.current.picking) m.getCanvas().style.cursor = "pointer";
+  });
+  m.on("mouseleave", "route-hit", () => {
+    m.getCanvas().style.cursor = latest.current.picking ? "crosshair" : "";
+  });
+  m.on("click", (e) => {
+    const cb = latest.current;
+    if (!cb.picking) {
+      const id = m.queryRenderedFeatures(e.point, { layers: ["route-hit"] })[0]?.properties?.route_id;
+      if (typeof id === "string") {
+        cb.onRouteSelect(id);
+        return;
+      }
+    }
+    cb.onMapClick([e.lngLat.lng, e.lngLat.lat]);
+  });
+}
+
+const LEGEND_ROUTES: RouteRole[] = ["both", "fastest", "lower", "alternative"];
+
+/**
+ * Explains every mark on the map in words, so colour and shape are never the
+ * only cue. Route entries appear only for roles actually drawn right now.
+ */
+function MapLegend({ roles }: { roles: Set<RouteRole> }) {
+  return (
+    <section className="map-legend" aria-label="Map legend">
+      <ul>
+        {LEGEND_ROUTES.filter((role) => roles.has(role)).map((role) => (
+          <li key={role}>
+            <span className="legend-swatch legend-line" data-role={role} aria-hidden="true" />
+            {ROLE_LABEL[role]}
+          </li>
+        ))}
+        <li>
+          <span
+            className="legend-swatch legend-station"
+            style={{ "--band": pm25Band(212)!.color } as React.CSSProperties}
+            aria-hidden="true"
+          >
+            212
+          </span>
+          Air station reading (PM2.5)
+        </li>
+        <li>
+          <span className="legend-swatch legend-zone" aria-hidden="true" />
+          Area we cover
+        </li>
+      </ul>
+    </section>
+  );
+}

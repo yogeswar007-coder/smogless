@@ -1,0 +1,70 @@
+/*
+ * BreathRoute design tokens: "winter haze".
+ * A matte, cool-grey world where only the route lines carry saturated colour.
+ * Every colour pair used for text is checked against WCAG AA (4.5:1).
+ */
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk-wght.v2.woff2") format("woff2-variations"),
+       url("/fonts/schibsted-grotesk-wght.v2.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* "Delhi winter dawn": fog, frost and night ink. Route lines carry the
+     only strong colour; marigold appears once, for sunrise. */
+  --haze: #e8ecef;          /* fog: page and map surround */
+  --surface: #f6f8fa;       /* frost: the panel */
+  --surface-raised: #ffffff;/* cards, inputs, popovers */
+  --rule: #d3d9df;          /* hairlines */
+  --rule-strong: #aab2bc;
+
+  /* Text */
+  --ink: #16202c;           /* night ink, 15.6:1 on frost */
+  --ink-muted: #556070;     /* 6.1:1 on frost */
+
+  /* Meaning */
+  --fastest: #1f4e9c;       /* fastest route */
+  --lower-dose: #00826f;    /* less pollution: pine teal (validated vs blue for CVD) */
+  --lower-dose-ink: #006a5b;/* teal for text: 6.2:1 on frost */
+  --alternative: #76808d;   /* other routes */
+  --marigold: #d99a1e;      /* sunrise marker only */
+  --caution: #8a5300;
+  --caution-tint: #f6ecdc;
+  --danger: #a3261b;
+  --focus: #1f4e9c;
+
+  /* Dawn: the sky at each departure time (time strip) */
+  --sky-night: #243348;     /* sun below -6°: white text 12.5:1 */
+  --sky-twilight: #4a5f7c;  /* civil twilight: white text 6.4:1 */
+  --sky-day: #ffffff;
+
+  /* Type: Schibsted Grotesk only. Scale 13 / 15 / 17 / 21 / 28. */
+  --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.3125rem;
+  --text-xl: 1.75rem;
+
+  /* Space: 4px base */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* Shape: radius grows with size */
+  --radius-tag: 4px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+
+  --header-h: 56px;
+  /* The panel is where decisions happen; it takes a real share of the screen. */
+  --panel-w: clamp(440px, 38vw, 600px);
+}

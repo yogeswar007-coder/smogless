@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -64,7 +65,16 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), API)
 
 
+def warn_old_python():
+    """The synthetic demo runs on 3.9, but backend/air/ (live data, scoring, tests) needs 3.10+."""
+    if sys.version_info < (3, 10):
+        print(f"Warning: Python {sys.version.split()[0]} detected. The synthetic demo works, but live air data "
+              "and the test suite need Python 3.10 or newer. Use Python 3.12, which matches the Lambda runtime.",
+              file=sys.stderr)
+
+
 def main():
+    warn_old_python()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", choices=["serve", "ingest", "import-replay", "list-replays"], default="serve")
     parser.add_argument("--bundle", type=Path, help="Recorded JSON file for import-replay")

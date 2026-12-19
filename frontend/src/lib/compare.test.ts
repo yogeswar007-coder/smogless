@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import type { CompareResponse, DepartureOption, Route, RouteScore } from "../api/types";
+import {
+  bestDepartureFor,
+  coverageNote,
+  departureNote,
+  formatMinutes,
+  headline,
+  reductionPct,
+  routeRole,
+  runPaceNote,
+  subline,
+  summarizeSlot,
+  timeComparison,
+  vsFastest,
+} from "./compare";
+
+// --- tiny builders: just enough payload to exercise each rule ---------------
+
+function route(id: string, duration_s: number): Route {
+  return { route_id: id, geometry: { type: "LineString", coordinates: [[77.2, 28.6], [77.21, 28.61]] }, distance_m: duration_s, duration_s };
+}
+
+function score(id: string, dose: number | null): RouteScore {
+  return {
+    route_id: id,
+    dose_ug: dose,
+    mean_pm25_ug_m3: dose === null ? null : 100,
+    nearest_station_m: 500,
+    max_nearest_station_m: 900,
+    quality: dose === null ? "unavailable" : "adequate",
+    notes: [],
+  };
+}
+
+function option(departure: string, scores: RouteScore[], fastest: string | null, lowest: string | null): DepartureOption {
+  return { departure_utc: departure, scores, fastest_route_id: fastest, lowest_dose_route_id: lowest };
+}
+
+function payload(routes: Route[], options: DepartureOption[]): CompareResponse {
+  return {
+    request_id: "t",
+    snapshot_id: "s",
+    data_mode: "synthetic",
+    anchor_utc: "2026-12-18T00:30:00Z",
+    generated_at_utc: "2026-12-18T00:40:00Z",
+    model_version: "test",
+    routes,
+    options,
+    assumptions: { breathing_rate_l_min: 50, road_factors_version: "none" },
+    warnings: [],
+  };
+}
+
+const T0 = "2026-12-18T00:30:00Z"; // 06:00 IST
+const T1 = "2026-12-18T01:00:00Z"; // 06:30 IST
+const T2 = "2026-12-18T01:30:00Z"; // 07:00 IST
+
+// ---------------------------------------------------------------------------
+
+describe("reductionPct (README formula)", () => {
+  it("computes 100 * (fastest - lowest) / fastest", () => {
+    expect(reductionPct(score("a", 200), score("b", 150))).toBe(25);
+  });
+  it("is null with a zero baseline", () => {
+    expect(reductionPct(score("a", 0), score("b", 0))).toBeNull();
+  });
+  it("is null when either dose is missing", () => {
+    expect(reductionPct(score("a", null), score("b", 150))).toBeNull();
+    expect(reductionPct(score("a", 200), score("b", null))).toBeNull();
+  });
+});
+
+describe("routeRole", () => {
+  const opt = option(T0, [], "a", "b");
+  it("labels fastest, lower and alternatives", () => {
+    expect(routeRole("a", opt)).toBe("fastest");
+    expect(routeRole("b", opt)).toBe("lower");
+    expect(routeRole("c", opt)).toBe("alternative");
+  });
+  it("merges into 'both' when one route wins both", () => {
+    expect(routeRole("a", option(T0, [], "a", "a"))).toBe("both");
+  });
+});
+
+describe("summarizeSlot + headline + subline", () => {
+  it("different winners: detour and percentage come from the payload", () => {
+    const data = payload([route("a", 1200), route("b", 1440)], [option(T2, [score("a", 200), score("b", 170)], "a", "b")]);
+    const s = summarizeSlot(data, 0);
+    expect(s.kind).toBe("different");
+    if (s.kind !== "different") return;
+    expect(s.detourS).toBe(240);
+    expect(s.reductionPct).toBeCloseTo(15);
+    expect(headline(s)).toBe("Take the less polluted route");
+    expect(subline(s)).toBe("15% less pollution, 4 min longer.");
+  });
+
+  it("zero detour says same time", () => {
+    const data = payload([route("a", 1200), route("b", 1200)], [option(T0, [score("a", 200), score("b", 150)], "a", "b")]);
+    expect(subline(summarizeSlot(data, 0))).toBe("25% less pollution, same time.");
+  });
+
+  it("same winner tells you to take the fastest", () => {
+    const data = payload([route("a", 1200), route("b", 1440)], [option(T0, [score("a", 150), score("b", 170)], "a", "a")]);
+    const s = summarizeSlot(data, 0);
+    expect(s.kind).toBe("same_route");
+    expect(headline(s)).toBe("Take the fastest route");
+    expect(subline(s)).toBe("It also has the least pollution.");
+  });
+
+  it("single route never manufactures an improvement", () => {
+    const data = payload([route("a", 1200)], [option(T0, [score("a", 150)], "a", "a")]);
+    const s = summarizeSlot(data, 0);
+    expect(s.kind).toBe("single_route");
+    expect(headline(s)).toBe("One route found");
+    expect(subline(s)).not.toMatch(/%/);
+  });
+
+  it("no estimates at all: no ranking", () => {
+    const data = payload([route("a", 1200), route("b", 1440)], [option(T0, [score("a", null), score("b", null)], "a", null)]);
+    const s = summarizeSlot(data, 0);
+    expect(s.kind).toBe("no_scores");
+    expect(headline(s)).toBe("We can't compare pollution here");
+    expect(subline(s)).toContain("sorted by time");
+  });
+
+  it("missing fastest dose: no percentage is calculated", () => {
+    const data = payload([route("a", 1200), route("b", 1440)], [option(T0, [score("a", null), score("b", 170)], "a", "b")]);
+    const s = summarizeSlot(data, 0);
+    expect(s.kind).toBe("different");
+    if (s.kind !== "different") return;
+    expect(s.reductionPct).toBeNull();
+    expect(headline(s)).toBe("We can't compare pollution here");
+    expect(subline(s)).not.toMatch(/%/);
+  });
+
+  it("partial coverage: only claims the routes we could check", () => {
+    const data = payload(
+      [route("a", 1200), route("b", 1300), route("c", 1500)],
+      [option(T0, [score("a", 150), score("b", 160), score("c", null)], "a", "a")],
+    );
+    expect(subline(summarizeSlot(data, 0))).toBe("It also has the least pollution of the routes we could check.");
+    const diff = payload(
+      [route("a", 1200), route("b", 1300), route("c", 1500)],
+      [option(T0, [score("a", 200), score("b", 160), score("c", null)], "a", "b")],
+    );
+    expect(coverageNote(summarizeSlot(diff, 0))).toBe("We couldn't check the air on 1 of 3 routes.");
+  });
+
+  it("tiny differences are called the same, not a win", () => {
+    const data = payload([route("a", 1200), route("b", 1260)], [option(T0, [score("a", 200), score("b", 198)], "a", "b")]);
+    const s = summarizeSlot(data, 0);
+    expect(headline(s)).toBe("Take the fastest route");
+    expect(subline(s)).toBe("Pollution is about the same on every route.");
+  });
+});
+
+describe("vsFastest (one comparison per card)", () => {
+  it("says less or more, rounded, against the fastest", () => {
+    expect(vsFastest(score("b", 170), score("a", 200))).toEqual({ text: "15% less pollution", better: true });
+    expect(vsFastest(score("c", 274), score("a", 200))).toEqual({ text: "37% more pollution", better: false });
+    expect(vsFastest(score("d", 199), score("a", 200))?.text).toBe("About the same pollution");
+  });
+  it("doesn't repeat 'pollution' on the card already named for it", () => {
+    expect(vsFastest(score("b", 170), score("a", 200), true)?.text).toBe("15% less than the fastest");
+  });
+  it("says nothing when either estimate is missing", () => {
+    expect(vsFastest(score("b", null), score("a", 200))).toBeNull();
+    expect(vsFastest(score("b", 170), score("a", null))).toBeNull();
+  });
+});
+
+describe("timeComparison (when-to-leave strip)", () => {
+  const data = payload(
+    [route("a", 1200)],
+    [option(T0, [score("a", 220)], "a", "a"), option(T1, [score("a", null)], "a", null), option(T2, [score("a", 200)], "a", "a")],
+  );
+  it("compares every time with the picked one and finds the lowest", () => {
+    const { changes, bestSlot } = timeComparison(data, "a", 0);
+    expect(changes[0]).toBe(0);
+    expect(changes[1]).toBeNull();
+    expect(changes[2]).toBeCloseTo((100 * -20) / 220);
+    expect(bestSlot).toBe(2);
+  });
+  it("agrees with the advice line, so the same % appears in both places", () => {
+    const { changes } = timeComparison(data, "a", 0);
+    const best = bestDepartureFor(data, "a", 0);
+    expect(Math.round(-changes[2]!)).toBe(Math.round(best!.lowerByPct));
+  });
+  it("has no comparisons when the picked time has no estimate", () => {
+    expect(timeComparison(data, "a", 1).changes.every((c) => c === null)).toBe(true);
+  });
+});
+
+describe("bestDepartureFor", () => {
+  const data = payload(
+    [route("a", 1200)],
+    [
+      option(T0, [score("a", 200)], "a", "a"),
+      option(T1, [score("a", 220)], "a", "a"),
+      option(T2, [score("a", 170)], "a", "a"),
+    ],
+  );
+
+  it("finds a meaningfully lower slot for the same route", () => {
+    const best = bestDepartureFor(data, "a", 1);
+    expect(best?.slot).toBe(2);
+    expect(best?.lowerByPct).toBeCloseTo((100 * 50) / 220);
+    expect(departureNote(best)).toBe("Leave at 07:00 for 23% less");
+  });
+
+  it("returns null when the selected slot is already the best", () => {
+    expect(bestDepartureFor(data, "a", 2)).toBeNull();
+  });
+
+  it("returns null when the current dose is missing", () => {
+    const gap = payload([route("a", 1200)], [option(T0, [score("a", null)], "a", null), option(T1, [score("a", 100)], "a", "a")]);
+    expect(bestDepartureFor(gap, "a", 0)).toBeNull();
+  });
+});
+
+describe("formatting", () => {
+  it("never shows 0 min for a real trip", () => {
+    expect(formatMinutes(20)).toBe("1 min");
+    expect(formatMinutes(1360)).toBe("23 min");
+  });
+});
+
+describe("runPaceNote", () => {
+  it("states the pace only when the payload gives one", () => {
+    const data = payload([route("a", 1200)], [option(T0, [score("a", 100)], "a", "a")]);
+    expect(runPaceNote({ ...data, assumptions: { ...data.assumptions, run_speed_km_h: 8 } })).toBe("Running times assume an easy 8 km/h pace.");
+    expect(runPaceNote(data)).toBe("Running times assume an easy, steady pace.");
+  });
+});

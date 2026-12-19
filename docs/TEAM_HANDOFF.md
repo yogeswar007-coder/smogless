@@ -8,7 +8,7 @@ Member 3 maintains this page with each backend change. It covers the local API f
 
 The [backend guide](../backend/README.md) covers local setup, request flow, integration and troubleshooting.
 
-Run `python3 backend/local.py` from the repository root with Python 3.9 or newer. No AWS login, provider credentials or package installation is needed for the synthetic demo. Each teammate runs a separate copy on their own machine.
+Run `python3 backend/local.py` from the repository root with Python 3.12 (3.10 minimum: M1's air-quality modules need it, and on 3.9 only the synthetic demo runs). No AWS login, provider credentials or package installation is needed for the synthetic demo. Each teammate runs a separate copy on their own machine.
 
 - [Swagger UI](http://127.0.0.1:8080/docs) works offline. Expand POST /v1/compare, click **Try it out**, edit the body and click **Execute**. For context select **synthetic** explicitly. Omitting data_mode requests live data.
 - [OpenAPI 3.1 contract](openapi.json) is also served at [/openapi.json](http://127.0.0.1:8080/openapi.json) for importing into development tools.

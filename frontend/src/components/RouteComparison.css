@@ -1,0 +1,189 @@
+/* Results: the answer, when to leave, the routes. Spacing does the separating. */
+
+.results {
+  display: grid;
+  gap: var(--s6);
+}
+
+.decision {
+  display: grid;
+}
+
+.decision-headline {
+  font-size: var(--text-xl);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.decision-why {
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+
+.decision-caution {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--caution);
+}
+
+/* ---------- Loading: the shape of what's coming, no spinner ---------- */
+
+.results-loading {
+  color: var(--ink-muted);
+}
+
+.results-skeleton {
+  display: grid;
+  gap: var(--s3);
+}
+
+.results-skeleton > span,
+.skeleton-strip > span {
+  border-radius: var(--radius-control);
+  background: var(--rule);
+  animation: results-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.results-skeleton > .skeleton-strip {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  background: none;
+  animation: none;
+}
+
+.skeleton-strip > span {
+  height: 56px;
+  border-radius: var(--radius-tag);
+}
+
+/* Night to day, even while loading. */
+.skeleton-strip > span:nth-child(-n + 2) {
+  background: #c4ccd6;
+}
+
+.skeleton-strip > span:nth-child(3) {
+  background: #d0d6de;
+}
+
+.results-skeleton .skeleton-headline {
+  height: 32px;
+  width: 70%;
+  margin-top: var(--s4);
+  animation-delay: 0.1s;
+}
+
+.results-skeleton .skeleton-line {
+  height: 18px;
+  width: 50%;
+  animation-delay: 0.15s;
+}
+
+.results-skeleton .skeleton-card {
+  height: 74px;
+  border-radius: var(--radius-card);
+  animation-delay: 0.25s;
+}
+
+@keyframes results-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- Errors ---------- */
+
+.results-error {
+  border-left: 3px solid var(--danger);
+  gap: var(--s3);
+}
+
+.results-loading,
+.results-error {
+  display: grid;
+}
+
+.results-error-title {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.results-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+
+/* The answer and its routes are one block: both describe the time picked above. */
+.decision + .route-options {
+  margin-top: calc(-1 * var(--s3));
+}
+
+/* ---------- After choosing: directions and share ---------- */
+
+.trip-go {
+  display: grid;
+  gap: var(--s2);
+  margin-top: calc(-1 * var(--s3));
+}
+
+.trip-go-buttons {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s2);
+}
+
+.trip-go-buttons .button {
+  min-height: 48px;
+  text-decoration: none;
+}
+
+.trip-go-note {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------- Motion: one entrance when results arrive, one when the time changes ---------- */
+
+.results-ready > * {
+  animation: results-in 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.results-ready > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.results-ready > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.results-ready > :nth-child(4) {
+  animation-delay: 210ms;
+}
+
+@keyframes results-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* A new time: the answer settles in, so the change is noticed. */
+.decision-body {
+  display: grid;
+  gap: var(--s2);
+  animation: answer-in 240ms ease-out both;
+}
+
+@keyframes answer-in {
+  from {
+    opacity: 0.2;
+    transform: translateX(-6px);
+  }
+}
