@@ -59,7 +59,32 @@ M1's `backend/air/` needs Python 3.10 or later (`int | str` syntax); on 3.9, 7 t
 | `modes[]` (`mode`, `available`, `breathing_rate_l_min`, `note`) | Defaults from M1's README; Cycle is off | Your values win, e.g. turn Cycle on |
 | `sources[]` as `{name, url, role}` | Strings accepted; known names get links | Links for every source |
 | `stations[].provider` | Not shown | Shown in the station popup |
-| `validation` | `null` shows "not tested yet" | M1's report shows "usually within about N%" |
+| `validation` | `null` shows "Not tested against real stations yet." | M1's report shows MAE and RMSE under "The numbers for this route" |
+
+### 8. Place search with Amazon Location Service (decided 19 Dec, not built yet)
+
+Today people can only choose from a short landmark list or tap the map. We want Uber/Rapido-style search: type a street, market or block ("Prithviraj Road", "Block 5, Lodhi Colony") and pick from suggestions. **We'll use Amazon Location Service for this.** It's also a visible AWS piece for the judges.
+
+What's needed from you:
+- **Enable Amazon Location Service (Places)** in the team's AWS account and region, and check it's available in that region (Mumbai, `ap-south-1`, or another).
+- **Add `GET /v1/places?q=<text>` to the API Lambda.** It calls the Places API with the Lambda's IAM role, so there's no API key, and nothing reaches the browser (`VITE_` variables are public).
+- **IAM** in `infra/template.yaml`, on the `Api` function: allow the Places action you call (for example `geo-places:Suggest`) on `arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default`. Add the route under `Events` like `/v1/context`.
+- **Limit results to Delhi**, using a bounding box around the pilot zone plus a few km, with country India. That way places just outside still show up, and the frontend can grey them out with "Outside the area we cover".
+- **Response the frontend would like:**
+  ```json
+  { "places": [ { "id": "…", "name": "Khan Market", "address": "Khan Market, New Delhi, Delhi 110003", "coord": [77.2265, 28.6001] } ], "request_id": "…" }
+  ```
+  Every place needs a position. If your Places call returns only IDs, resolve positions in the Lambda so the browser makes one request per search.
+- **Errors:**
+  - `400` when `q` is under 2 or over 80 characters
+  - `429 rate_limited` when Amazon throttles
+  - `503` when search isn't set up (no permission, or boto3 missing locally)
+
+  The frontend will fall back to the landmark list on any error.
+- **Privacy:** don't log the search text. Log its length if anything, since people may type their home street.
+- **Cost:** each search is billed. The frontend will only search after 2 characters and a 300 ms pause in typing. Each route has its own API Gateway throttle (2 requests/s, burst 5), which covers one person typing.
+
+**Once the endpoint is deployed, M4 will build the frontend side:** a search box in each start/destination field, our landmarks as instant suggestions, Amazon results after the pause, keyboard support, and the place name carried into shared links.
 
 ---
 
