@@ -1,0 +1,283 @@
+/**
+ * Pure helpers that turn a compare payload into what the UI shows.
+ *
+ * No number is invented here. Everything is read from the payload or derived
+ * with the formulas in the shared README:
+ *   detour    = lowest.duration_s - fastest.duration_s
+ *   reduction = 100 * (fastest.dose - lowest.dose) / fastest.dose   (only when fastest.dose > 0)
+ * When a value is missing we say so instead of guessing.
+ */
+import type { CompareResponse, DepartureOption, Route, RouteScore } from "../api/types";
+import { formatTimeIST } from "./format";
+
+/**
+ * How a route is drawn and labelled for one departure slot.
+ * "both" means the fastest route is also the lowest estimated dose.
+ */
+export type RouteRole = "fastest" | "lower" | "both" | "alternative";
+
+export function routeRole(routeId: string, option: DepartureOption | undefined): RouteRole {
+  if (!option) return "alternative";
+  const isFastest = option.fastest_route_id === routeId;
+  const isLowest = option.lowest_dose_route_id === routeId;
+  if (isFastest && isLowest) return "both";
+  if (isFastest) return "fastest";
+  if (isLowest) return "lower";
+  return "alternative";
+}
+
+/**
+ * Route names people already understand. "Less pollution" is comparative:
+ * nothing here calls a route clean or safe.
+ */
+export const ROLE_LABEL: Record<RouteRole, string> = {
+  fastest: "Fastest",
+  lower: "Less pollution",
+  both: "Fastest, least pollution",
+  alternative: "Another route",
+};
+
+/** Below this, two doses are reported as "similar" rather than as a winner. */
+export const SIMILAR_PCT = 2;
+
+// ---------------------------------------------------------------------------
+// One departure slot, summarised
+// ---------------------------------------------------------------------------
+
+export interface RouteWithScore {
+  route: Route;
+  score: RouteScore | null;
+}
+
+export type SlotSummary =
+  | { kind: "no_routes" }
+  | { kind: "single_route"; only: RouteWithScore }
+  | { kind: "no_scores"; fastest: RouteWithScore }
+  | { kind: "same_route"; best: RouteWithScore; missingCount: number; total: number }
+  | {
+      kind: "different";
+      fastest: RouteWithScore;
+      lowest: RouteWithScore;
+      detourS: number;
+      /** null when the fastest route has no usable dose (no baseline). */
+      reductionPct: number | null;
+      missingCount: number;
+      total: number;
+    };
+
+function scoreFor(option: DepartureOption, routeId: string): RouteScore | null {
+  return option.scores.find((s) => s.route_id === routeId) ?? null;
+}
+
+function hasDose(score: RouteScore | null): score is RouteScore & { dose_ug: number } {
+  return score !== null && score.dose_ug !== null && Number.isFinite(score.dose_ug);
+}
+
+/** Reads one slot of the payload into the one situation the UI must explain. */
+export function summarizeSlot(data: CompareResponse, slot: number): SlotSummary {
+  const option = data.options[slot];
+  if (data.routes.length === 0 || !option) return { kind: "no_routes" };
+
+  const withScore = (route: Route): RouteWithScore => ({ route, score: scoreFor(option, route.route_id) });
+
+  if (data.routes.length === 1) return { kind: "single_route", only: withScore(data.routes[0]!) };
+
+  const fastestRoute = data.routes.find((r) => r.route_id === option.fastest_route_id) ?? fastestByDuration(data.routes);
+  const fastest = withScore(fastestRoute);
+  const missingCount = data.routes.filter((r) => !hasDose(scoreFor(option, r.route_id))).length;
+  const total = data.routes.length;
+
+  const lowestRoute = data.routes.find((r) => r.route_id === option.lowest_dose_route_id);
+  if (!lowestRoute || missingCount === total) return { kind: "no_scores", fastest };
+
+  const lowest = withScore(lowestRoute);
+  if (lowestRoute.route_id === fastestRoute.route_id) {
+    return { kind: "same_route", best: lowest, missingCount, total };
+  }
+  return {
+    kind: "different",
+    fastest,
+    lowest,
+    detourS: lowestRoute.duration_s - fastestRoute.duration_s,
+    reductionPct: reductionPct(fastest.score, lowest.score),
+    missingCount,
+    total,
+  };
+}
+
+function fastestByDuration(routes: Route[]): Route {
+  return [...routes].sort((a, b) => a.duration_s - b.duration_s || a.route_id.localeCompare(b.route_id))[0]!;
+}
+
+/** The README formula; null when there is no positive baseline to compare against. */
+export function reductionPct(baseline: RouteScore | null, candidate: RouteScore | null): number | null {
+  if (!hasDose(baseline) || !hasDose(candidate) || baseline.dose_ug <= 0) return null;
+  return (100 * (baseline.dose_ug - candidate.dose_ug)) / baseline.dose_ug;
+}
+
+// ---------------------------------------------------------------------------
+// Departure time: where the real differences usually are
+// ---------------------------------------------------------------------------
+
+export interface BestDeparture {
+  slot: number;
+  departureUtc: string;
+  /** How much lower than the currently selected slot, in percent. */
+  lowerByPct: number;
+}
+
+/**
+ * For one route, the departure slot with the lowest estimated dose, if it is
+ * meaningfully lower than the selected slot. Null when the selected slot is
+ * already best, or when the doses needed are missing.
+ */
+export function bestDepartureFor(data: CompareResponse, routeId: string, selectedSlot: number): BestDeparture | null {
+  const current = data.options[selectedSlot] ? scoreFor(data.options[selectedSlot]!, routeId) : null;
+  if (!hasDose(current) || current.dose_ug <= 0) return null;
+
+  let best: { slot: number; dose: number } | null = null;
+  data.options.forEach((option, slot) => {
+    const score = scoreFor(option, routeId);
+    if (hasDose(score) && (best === null || score.dose_ug < best.dose)) best = { slot, dose: score.dose_ug };
+  });
+  if (best === null) return null;
+  const { slot, dose } = best as { slot: number; dose: number };
+  const lowerByPct = (100 * (current.dose_ug - dose)) / current.dose_ug;
+  if (slot === selectedSlot || lowerByPct < SIMILAR_PCT) return null;
+  return { slot, departureUtc: data.options[slot]!.departure_utc, lowerByPct };
+}
+
+/**
+ * For the "when to leave" strip, on one route: how each departure time
+ * compares with the time the person picked (negative = less pollution),
+ * and which time is lowest. Comparing with *their* time keeps every number
+ * on screen consistent: the 09:30 cell and "Leave at 09:30 for 9% less"
+ * show the same 9%. Null where a dose is missing.
+ */
+export function timeComparison(
+  data: CompareResponse,
+  routeId: string,
+  slot: number,
+): { changes: (number | null)[]; bestSlot: number | null } {
+  const doses = data.options.map((option) => {
+    const score = scoreFor(option, routeId);
+    return hasDose(score) ? score.dose_ug : null;
+  });
+  let bestSlot: number | null = null;
+  doses.forEach((d, i) => {
+    if (d !== null && (bestSlot === null || d < doses[bestSlot]!)) bestSlot = i;
+  });
+  const base = doses[slot] ?? null;
+  const changes = doses.map((d) => (d === null || base === null || base <= 0 ? null : (100 * (d - base)) / base));
+  return { changes, bestSlot };
+}
+
+/**
+ * One comparison per route card, against the fastest. Null for the fastest
+ * itself or when unknown. `titled` is for the card already named "Less
+ * pollution", so it doesn't say "pollution" twice.
+ */
+export function vsFastest(
+  score: RouteScore | null,
+  fastest: RouteScore | null,
+  titled = false,
+): { text: string; better: boolean } | null {
+  const pct = reductionPct(fastest, score);
+  if (pct === null) return null;
+  if (Math.abs(pct) < SIMILAR_PCT) return { text: titled ? "About the same as the fastest" : "About the same pollution", better: false };
+  if (pct > 0) return { text: titled ? `${formatPct(pct)} less than the fastest` : `${formatPct(pct)} less pollution`, better: true };
+  return { text: `${formatPct(-pct)} more pollution`, better: false };
+}
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+/** Whole minutes, never "0 min" for a real trip. */
+export function formatMinutes(seconds: number): string {
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
+export function formatPct(pct: number): string {
+  return pct < 1 ? "less than 1%" : `${Math.round(pct)}%`;
+}
+
+/** The route we recommend for this slot, if there is one to recommend. */
+export function recommendedRouteId(summary: SlotSummary): string | null {
+  switch (summary.kind) {
+    case "different":
+      return summary.lowest.route.route_id;
+    case "same_route":
+      return summary.best.route.route_id;
+    case "single_route":
+      return summary.only.route.route_id;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The answer, in a few words. Like a ride app: tell people what to do.
+ */
+export function headline(summary: SlotSummary): string {
+  switch (summary.kind) {
+    case "no_routes":
+      return "No routes found";
+    case "single_route":
+      return "One route found";
+    case "no_scores":
+      return "We can't compare pollution here";
+    case "same_route":
+      return "Take the fastest route";
+    case "different":
+      if (summary.reductionPct === null) return "We can't compare pollution here";
+      if (summary.reductionPct < SIMILAR_PCT) return "Take the fastest route";
+      return "Take the less polluted route";
+  }
+}
+
+/** The one line under the headline that says why. Numbers come only from the payload. */
+export function subline(summary: SlotSummary): string | null {
+  switch (summary.kind) {
+    case "no_routes":
+      return null;
+    case "single_route":
+      return "There's no other route to compare, but when you leave still matters.";
+    case "no_scores":
+      return "There isn't enough air data, so routes are sorted by time.";
+    case "same_route":
+      return summary.missingCount > 0
+        ? "It also has the least pollution of the routes we could check."
+        : "It also has the least pollution.";
+    case "different": {
+      if (summary.reductionPct === null) return "One route has no estimate, so routes are sorted by time.";
+      if (summary.reductionPct < SIMILAR_PCT) return "Pollution is about the same on every route.";
+      const minutes = Math.round(summary.detourS / 60);
+      return `${formatPct(summary.reductionPct)} less pollution, ${minutes > 0 ? `${minutes} min longer` : "same time"}.`;
+    }
+  }
+}
+
+/** Shown only when a route the headline compares against could not be checked. */
+export function coverageNote(summary: SlotSummary): string | null {
+  if (summary.kind !== "different" || summary.missingCount === 0) return null;
+  return `We couldn't check the air on ${summary.missingCount} of ${summary.total} routes.`;
+}
+
+/** The strip's hint about a better time, or null. */
+export function departureNote(best: BestDeparture | null): string | null {
+  if (!best) return null;
+  return `Leave at ${formatTimeIST(best.departureUtc)} for ${formatPct(best.lowerByPct)} less`;
+}
+
+/** The running pace the server assumed, if it says (assumptions.run_speed_km_h). Never guessed. */
+export function runPaceKmH(data: CompareResponse): number | null {
+  const pace = data.assumptions.run_speed_km_h;
+  return typeof pace === "number" && Number.isFinite(pace) && pace > 0 ? pace : null;
+}
+
+/** "Running times assume an easy 8 km/h pace." — the number only when the server states it. */
+export function runPaceNote(data: CompareResponse): string {
+  const pace = runPaceKmH(data);
+  return pace !== null ? `Running times assume an easy ${pace} km/h pace.` : "Running times assume an easy, steady pace.";
+}

@@ -1,0 +1,188 @@
+/**
+ * API contract types, mirroring the shared BreathRoute README (section 5).
+ *
+ * Field names stay snake_case exactly as the backend sends them, so a
+ * mismatch shows up as a type error, not as a silent `undefined`.
+ * Units are in the names: _m metres, _s seconds, _ug micrograms,
+ * _ug_m3 µg/m³, _l_min litres per minute. All times are ISO 8601 UTC.
+ * `null` always means "not available", never zero.
+ */
+
+/** GeoJSON order: [longitude, latitude], WGS84. */
+export type LonLat = [number, number];
+
+export type Mode = "walk" | "run" | "cycle";
+
+/** Exactly one of these describes where the numbers on screen came from. */
+export type DataMode = "live" | "recorded" | "synthetic";
+
+export type Quality = "adequate" | "limited" | "unavailable";
+
+export type RoadClass = "major" | "road" | "street" | "path" | "unknown";
+
+export interface LineString {
+  type: "LineString";
+  coordinates: LonLat[];
+}
+
+// ---------------------------------------------------------------------------
+// POST /v1/compare
+// ---------------------------------------------------------------------------
+
+export interface CompareRequest {
+  start: LonLat;
+  end: LonLat;
+  mode: Mode;
+  date_local: string; // YYYY-MM-DD in IST
+  data_mode: DataMode;
+  replay_id?: string;
+  /** M3's synthetic test scenarios (standard, single, partial, unavailable, no_routes, quota). Synthetic mode only. */
+  scenario?: string;
+}
+
+export interface Route {
+  route_id: string;
+  geometry: LineString;
+  distance_m: number;
+  duration_s: number;
+}
+
+export interface RouteScore {
+  route_id: string;
+  dose_ug: number | null;
+  mean_pm25_ug_m3: number | null;
+  nearest_station_m: number | null;
+  max_nearest_station_m: number | null;
+  quality: Quality;
+  notes: string[];
+  /**
+   * Proposed optional extension (see handoff/FOR-M3-backend.md): modelled PM2.5 per
+   * segment, in route order, for drawing exposure along the line.
+   */
+  segment_pm25_ug_m3?: (number | null)[];
+}
+
+export interface DepartureOption {
+  departure_utc: string;
+  scores: RouteScore[];
+  fastest_route_id: string | null;
+  lowest_dose_route_id: string | null;
+}
+
+export interface CompareResponse {
+  request_id: string;
+  snapshot_id: string;
+  data_mode: DataMode;
+  anchor_utc: string;
+  generated_at_utc: string;
+  model_version: string;
+  routes: Route[];
+  options: DepartureOption[];
+  assumptions: {
+    breathing_rate_l_min: number;
+    road_factors_version: string;
+    [key: string]: unknown;
+  };
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// GET /v1/context
+// The shared README lists what context returns but not its exact shape.
+// This is our proposal (handoff/FOR-M3-backend.md); M3 confirms or amends it.
+// ---------------------------------------------------------------------------
+
+export interface Station {
+  station_id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  pm25_ug_m3: number | null;
+  observed_at_utc: string;
+  /** Not sent by M3's API yet; shown when present. */
+  provider?: string;
+}
+
+export interface Landmark {
+  id: string;
+  name: string;
+  coord: LonLat;
+}
+
+export interface ModeInfo {
+  mode: Mode;
+  available: boolean;
+  breathing_rate_l_min: number;
+  /** Shown when unavailable, or to disclose an assumption (e.g. run pace). */
+  note: string | null;
+}
+
+export interface ReplayInfo {
+  replay_id: string;
+  date_local: string;
+  label: string;
+}
+
+export interface ValidationRow {
+  station_id: string;
+  time_utc: string;
+  observed: number;
+  predicted: number;
+  /** idw-v2: coverage of the held-out prediction. */
+  quality?: string;
+}
+/** M1's station hold-out report. idw-v2 adds time_range_utc and baselines; older fields stay optional. */
+export interface ValidationReport {
+  method?: string;
+  model_version?: string;
+  sample_count: number;
+  station_count: number;
+  mae_ug_m3: number | null;
+  rmse_ug_m3: number | null;
+  baseline_method?: string | null;
+  baseline_mae_ug_m3?: number | null;
+  /** [first, last] station-hour tested, UTC. */
+  time_range_utc?: [string, string] | null;
+  generated_at_utc?: string;
+  evaluated_at_utc?: string;
+  rows: ValidationRow[];
+}
+
+export interface Source {
+  name: string;
+  /** Null when the API names a source we have no link for. */
+  url: string | null;
+  role: string;
+}
+
+export interface ContextResponse {
+  request_id: string;
+  snapshot_id: string;
+  data_mode: DataMode;
+  anchor_utc: string;
+  fetched_at_utc: string;
+  model_version: string;
+  pilot: {
+    name: string;
+    /** [min_lon, min_lat, max_lon, max_lat] */
+    bbox: [number, number, number, number];
+    max_route_m: number;
+  };
+  modes: ModeInfo[];
+  landmarks: Landmark[];
+  demo_trip: { start_id: string; end_id: string; mode: Mode } | null;
+  replays: ReplayInfo[];
+  stations: Station[];
+  validation: ValidationReport | null;
+  sources: Source[];
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Errors: {"error":{"code":"...","message":"..."},"request_id":"..."}
+// ---------------------------------------------------------------------------
+
+export interface ApiErrorBody {
+  error: { code: string; message: string };
+  request_id?: string;
+}

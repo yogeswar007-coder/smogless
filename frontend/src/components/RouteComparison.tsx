@@ -1,0 +1,260 @@
+/**
+ * The results area. It owns every state a comparison can be in, so there is
+ * always a deliberately designed screen: loading, each failure, each data
+ * situation, and results.
+ *
+ * On success it reads like a ride app: when you're leaving (the time strip,
+ * like a pickup-time picker), then the answer for that time (what to take,
+ * and why in one line), then the routes to pick from.
+ */
+import "./RouteComparison.css";
+import { useState } from "react";
+import type { ApiErrorKind } from "../api/client";
+import type { Mode } from "../api/types";
+import type { CompareState } from "../state";
+import {
+  bestDepartureFor,
+  coverageNote,
+  formatMinutes,
+  runPaceNote,
+  departureNote,
+  headline,
+  recommendedRouteId,
+  subline,
+  summarizeSlot,
+  timeComparison,
+} from "../lib/compare";
+import { formatTimeIST } from "../lib/format";
+import { googleMapsDirectionsUrl } from "../lib/tripLink";
+import RouteOptions from "./RouteOptions";
+import TimeStrip from "./TimeStrip";
+
+interface RouteComparisonProps {
+  compare: CompareState;
+  slot: number;
+  selectedRouteId: string | null;
+  canUseDemo: boolean;
+  /** [lon, lat] of the pilot zone, for daylight on the time strip. */
+  center: [number, number];
+  mode: Mode;
+  onSlot: (slot: number) => void;
+  onSelectRoute: (routeId: string) => void;
+  onRetry: () => void;
+  onDemoTrip: () => void;
+}
+
+/**
+ * What went wrong, in the user's terms, and what to do next. A `hint`
+ * replaces the server's message where that message is written for developers.
+ */
+const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" | "none"; hint?: string }> = {
+  bad_request: { title: "Those trip details were not accepted.", action: "none" },
+  unsupported: { title: "This trip can't be compared yet.", action: "demo" },
+  no_routes: {
+    title: "No walkable route was found between these points.",
+    action: "none",
+    hint: "Try moving the start or destination closer to a street.",
+  },
+  demo_only: {
+    title: "The demo only covers the sample trip.",
+    action: "demo",
+    hint: "Try the sample trip to see how it works. Other trips need live data.",
+  },
+  rate_limited: { title: "Too many requests right now.", action: "retry", hint: "Wait a few seconds, then compare again." },
+  quota: {
+    title: "The route provider has reached its limit for now.",
+    action: "none",
+    hint: "Please try again later.",
+  },
+  upstream: { title: "A data provider didn't respond.", action: "retry", hint: "Try again in a moment." },
+  no_snapshot: { title: "There's no air data to use right now.", action: "retry", hint: "Try again in a few minutes." },
+  network: { title: "BreathRoute couldn't be reached.", action: "retry", hint: "Check your internet connection, then try again." },
+  timeout: { title: "The comparison took too long.", action: "retry", hint: "Try again in a moment." },
+  malformed: { title: "We couldn't read the results.", action: "retry", hint: "Try again in a moment." },
+  unknown: { title: "Something went wrong while comparing routes.", action: "retry", hint: "Try again in a moment." },
+};
+
+// ---------------------------------------------------------------------------
+// After choosing: go, or send it to someone
+// ---------------------------------------------------------------------------
+
+/**
+ * Hands the picked route to Google Maps for turn-by-turn directions, and
+ * shares the trip link (the phone's share sheet, so WhatsApp; or a copy).
+ */
+function TripActions(props: { coords: [number, number][]; mode: Mode; minutes: string; paceNote: string; shareText: string }) {
+  const { coords, mode, minutes, paceNote, shareText } = props;
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const directions = googleMapsDirectionsUrl(coords, mode);
+
+  async function share() {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "BreathRoute", text: shareText, url });
+      } catch {
+        // Closing the share sheet is not an error worth showing.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("Link copied");
+    } catch {
+      setShareStatus("Couldn't copy. Copy the address bar instead.");
+    }
+  }
+
+  return (
+    <div className="trip-go">
+      <div className="trip-go-buttons">
+        {directions && (
+          <a className="button button-primary trip-go-directions" href={directions} target="_blank" rel="noreferrer">
+            Directions in Google Maps
+          </a>
+        )}
+        <button type="button" className="button button-secondary" onClick={share}>
+          Share trip
+        </button>
+      </div>
+      <p className="trip-go-note" role="status">
+        {shareStatus ??
+          (mode === "run"
+            ? `${paceNote} Google Maps has no running mode, so it shows walking time, longer than your ${minutes} run. It follows your route but may adjust it slightly.`
+            : "Directions follow the route you picked. Google may adjust it slightly.")}
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export default function RouteComparison(props: RouteComparisonProps) {
+  const { compare, slot, selectedRouteId } = props;
+
+  if (compare.status === "idle") return null;
+
+  if (compare.status === "loading") {
+    return (
+      <section className="panel-section results" aria-busy="true" aria-live="polite">
+        <p className="results-loading">Finding routes and checking the air for every time from 06:00 to 09:30…</p>
+        {/* The shape of what's coming: time strip, answer, route cards. */}
+        <div className="results-skeleton" aria-hidden="true">
+          <span className="skeleton-strip">
+            {Array.from({ length: 8 }, (_, i) => (
+              <span key={i} />
+            ))}
+          </span>
+          <span className="skeleton-headline" />
+          <span className="skeleton-line" />
+          <span className="skeleton-card" />
+          <span className="skeleton-card" />
+        </div>
+      </section>
+    );
+  }
+
+  if (compare.status === "error") {
+    const recovery = RECOVERY[compare.error.kind];
+    const showRetry = recovery.action === "retry";
+    const showDemo = recovery.action !== "none" && props.canUseDemo;
+    return (
+      // The request ID is for whoever debugs the server, not for the person reading.
+      <section className="panel-section results results-error" role="alert" data-request-id={compare.error.requestId ?? undefined}>
+        <p className="results-error-title">{recovery.title}</p>
+        <p>
+          {compare.error.kind === "rate_limited" && compare.error.retryAfterS
+            ? `Wait ${compare.error.retryAfterS} seconds, then compare again.`
+            : (recovery.hint ?? compare.error.message)}
+        </p>
+        <div className="results-error-actions">
+          {showRetry && (
+            <button type="button" className="button button-secondary" onClick={props.onRetry}>
+              Compare again
+            </button>
+          )}
+          {showDemo && (
+            <button type="button" className="button button-secondary" onClick={props.onDemoTrip}>
+              Try the sample trip
+            </button>
+          )}
+        </div>
+        {!showRetry && !showDemo && !recovery.hint && <p>Change the start, destination or travel mode above, then compare again.</p>}
+      </section>
+    );
+  }
+
+  const { data } = compare;
+  const option = data.options[slot];
+  const summary = summarizeSlot(data, slot);
+
+  if (summary.kind === "no_routes" || !option) {
+    return (
+      <section className="panel-section results" role="status">
+        <p className="results-error-title">No walkable route was found between these points.</p>
+        <p>Try moving the start or destination closer to a street.</p>
+      </section>
+    );
+  }
+
+  const suggestedId = recommendedRouteId(summary);
+  // The strip follows the route the person picked, falling back to the suggestion.
+  const stripRouteId =
+    data.routes.find((r) => r.route_id === selectedRouteId)?.route_id ?? suggestedId ?? data.routes[0]!.route_id;
+  const times = timeComparison(data, stripRouteId, slot);
+  const best = bestDepartureFor(data, stripRouteId, slot);
+  const adviceText = departureNote(best);
+  const why = subline(summary);
+  const coverage = coverageNote(summary);
+  // When every estimate is rough, say it once here instead of on every card.
+  const allRough = option.scores.length > 0 && option.scores.every((sc) => sc.quality === "limited");
+
+  return (
+    <section className="panel-section results results-ready" aria-labelledby="headline">
+      {/* Time first, like a ride app's "pickup time": everything below is for the time picked here. */}
+      {/* With no estimates at any time there is nothing to choose between. */}
+      {times.bestSlot !== null && (
+        <TimeStrip
+          data={data}
+          slot={slot}
+          changes={times.changes}
+          bestSlot={times.bestSlot}
+          center={props.center}
+          advice={best && adviceText ? { text: adviceText, slot: best.slot } : null}
+          onSlot={props.onSlot}
+        />
+      )}
+
+      <div className="decision" aria-live="polite">
+        {/* Keyed on the time, so a new answer visibly arrives when the time changes. */}
+        <div key={slot} className="decision-body">
+          <h2 id="headline" className="decision-headline">
+            {headline(summary)}
+          </h2>
+          {why && <p className="decision-why">{why}</p>}
+          {coverage && <p className="decision-caution">{coverage}</p>}
+          {allRough && <p className="decision-caution">Rough estimates: there are few air stations near these routes.</p>}
+        </div>
+      </div>
+
+      <RouteOptions
+        data={data}
+        option={option}
+        suggestedRouteId={suggestedId}
+        selectedRouteId={selectedRouteId}
+        showQuality={!allRough}
+        onSelect={props.onSelectRoute}
+      />
+
+      <TripActions
+        coords={data.routes.find((r) => r.route_id === stripRouteId)?.geometry.coordinates ?? []}
+        minutes={formatMinutes(data.routes.find((r) => r.route_id === stripRouteId)?.duration_s ?? 0)}
+        paceNote={runPaceNote(data)}
+        mode={props.mode}
+        shareText={`${headline(summary)}, leaving at ${formatTimeIST(option.departure_utc)}.${why ? ` ${why}` : ""}`}
+      />
+    </section>
+  );
+}

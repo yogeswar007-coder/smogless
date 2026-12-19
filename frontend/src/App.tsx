@@ -1,0 +1,404 @@
+/**
+ * App shell: owns state (see state.ts), talks to the API client, and hands
+ * plain props to the components. Components never fetch.
+ */
+import { Component, useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import type { ContextResponse, DataMode, Landmark, LonLat, Mode } from "./api/types";
+import { ApiError, compare, getContext, usingFixtures } from "./api/client";
+import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
+import { endpointProblem, insideBBox } from "./lib/geo";
+import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
+import { parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
+import RouteMap from "./components/RouteMap";
+import TripControls from "./components/TripControls";
+import RouteComparison from "./components/RouteComparison";
+import AirFooter from "./components/AirFooter";
+
+// ---------------------------------------------------------------------------
+// Small pieces only the shell uses
+// ---------------------------------------------------------------------------
+
+function badgeText(mode: DataMode, anchorUtc: string): string {
+  switch (mode) {
+    case "synthetic":
+      return "Synthetic demo data";
+    case "recorded":
+      return `Recorded replay, ${formatDateIST(anchorUtc)}`;
+    case "live":
+      return `Live, measured ${formatTimeIST(anchorUtc)} IST`;
+  }
+}
+
+function DataBadge({ context }: { context: ContextState }) {
+  if (context.status !== "ready") return null;
+  const { data_mode, anchor_utc } = context.data;
+  return (
+    <p className="data-badge" data-mode={data_mode}>
+      <span className="visually-hidden">Data source: </span>
+      {badgeText(data_mode, anchor_utc)}
+    </p>
+  );
+}
+
+/** Keeps a WebGL failure inside the map area instead of blanking the app. */
+class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="map-fallback" role="status">
+          <p className="map-fallback-title">The map stopped working.</p>
+          <p>Reload the page to try again. Your browser may not support WebGL.</p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function landmarkById(context: ContextResponse, id: string): Landmark | undefined {
+  return context.landmarks.find((l) => l.id === id);
+}
+
+// ---------------------------------------------------------------------------
+// App
+// ---------------------------------------------------------------------------
+
+/** The trip in the address bar when the page opened (read once). */
+const LINK = parseTripLink(window.location.search);
+
+/** Which data the app asks for: ?data= wins, then the build setting, then synthetic. */
+const DATA_MODE: DataMode =
+  LINK.data ?? (["live", "recorded", "synthetic"].includes(import.meta.env.VITE_DATA_MODE) ? import.meta.env.VITE_DATA_MODE : "synthetic");
+
+export default function App() {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  /** False until the shared link has been applied, so we don't overwrite it first. */
+  const linkApplied = useRef(false);
+  /** Departure time from the link, applied once results arrive. */
+  const pendingAt = useRef<string | null>(LINK.at);
+  const requestCounter = useRef(0);
+  /** True while the user reopens the trip form over existing results. */
+  const [editingTrip, setEditingTrip] = useState(false);
+  const inFlight = useRef<AbortController | null>(null);
+
+  const loadContext = useCallback((signal?: AbortSignal) => {
+    dispatch({ type: "context_loading" });
+    getContext({ data_mode: DATA_MODE }, signal)
+      .then((data) => dispatch({ type: "context_loaded", data }))
+      .catch((err: unknown) => {
+        if (signal?.aborted) return;
+        const message = err instanceof ApiError ? err.message : "Something went wrong while loading air-quality data.";
+        dispatch({ type: "context_failed", message });
+      });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadContext(controller.signal);
+    return () => controller.abort();
+  }, [loadContext]);
+
+  const context = state.context.status === "ready" ? state.context.data : null;
+
+  /** Cancel any comparison still running: its inputs are about to change. */
+  const cancelInFlight = () => {
+    inFlight.current?.abort();
+    inFlight.current = null;
+  };
+
+  const runCompare = (start: LonLat, end: LonLat, mode: Mode) => {
+    if (!context) return;
+    cancelInFlight();
+    const controller = new AbortController();
+    inFlight.current = controller;
+    const requestId = ++requestCounter.current;
+    setEditingTrip(false);
+    dispatch({ type: "compare_started", requestId });
+    // M3's test scenarios only exist for synthetic data on the real API.
+    const scenario = !usingFixtures && context.data_mode === "synthetic" && LINK.scenario ? { scenario: LINK.scenario } : {};
+    compare(
+      { start, end, mode, date_local: isoDateIST(context.anchor_utc), data_mode: context.data_mode, ...scenario },
+      controller.signal,
+    )
+      .then((data) => dispatch({ type: "compare_succeeded", requestId, data }))
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const error = err instanceof ApiError ? err : new ApiError("unknown", "The comparison failed unexpectedly.");
+        dispatch({ type: "compare_failed", requestId, error });
+      });
+  };
+
+  // --- Trip inputs -----------------------------------------------------------
+
+  const otherEndpoint = (which: Which) => (which === "start" ? state.end : state.start);
+
+  /** Validates and sets an endpoint; returns false (and explains why) if rejected. */
+  const trySetEndpoint = (which: Which, endpoint: Endpoint): boolean => {
+    if (!context) return false;
+    const problem = endpointProblem(endpoint.coord, otherEndpoint(which)?.coord ?? null, context.pilot.bbox, context.pilot.max_route_m);
+    if (problem) {
+      dispatch({ type: "notice", message: problem });
+      return false;
+    }
+    cancelInFlight();
+    dispatch({ type: "endpoint_set", which, endpoint });
+    return true;
+  };
+
+  const handleMapClick = (point: LonLat) => {
+    const target: Which | null = state.picking ?? (!state.start ? "start" : !state.end ? "end" : null);
+    if (!target) {
+      dispatch({
+        type: "notice",
+        message: "Both points are set. Drag a marker to move it, or use the pick buttons in the panel.",
+      });
+      return;
+    }
+    trySetEndpoint(target, { coord: point, landmarkId: null });
+  };
+
+  /**
+   * Start from where the person is. The position is used once, to set the
+   * start pin, and is never stored. Outside the pilot zone, the usual
+   * endpoint check explains why it can't be used.
+   */
+  const [locating, setLocating] = useState(false);
+  const locateStart = () => {
+    if (!("geolocation" in navigator)) {
+      dispatch({ type: "notice", message: "This browser can't share your location. Pick a start on the map instead." });
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        const here: LonLat = [pos.coords.longitude, pos.coords.latitude];
+        if (context && !insideBBox(here, context.pilot.bbox)) {
+          dispatch({ type: "notice", message: "You're outside the area we cover (the dashed box on the map). Pick a start inside it." });
+          return;
+        }
+        trySetEndpoint("start", { coord: here, landmarkId: null });
+      },
+      (err) => {
+        setLocating(false);
+        dispatch({
+          type: "notice",
+          message:
+            err.code === err.PERMISSION_DENIED
+              ? "Location access is off for this site. Pick a start on the map instead."
+              : "We couldn't find your location. Pick a start on the map instead.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  };
+
+  /** Remove one pin. Results for the old trip are cleared, and the map waits for a new point. */
+  const removeEndpoint = (which: Which) => {
+    cancelInFlight();
+    setEditingTrip(false);
+    dispatch({ type: "endpoint_cleared", which });
+  };
+
+  const handleLandmark = (which: Which, landmarkId: string) => {
+    if (!context) return;
+    if (landmarkId === "") {
+      removeEndpoint(which);
+      return;
+    }
+    const landmark = landmarkById(context, landmarkId);
+    if (landmark) trySetEndpoint(which, { coord: landmark.coord, landmarkId });
+  };
+
+  const demoTrip = (() => {
+    if (!context?.demo_trip) return null;
+    const start = landmarkById(context, context.demo_trip.start_id);
+    const end = landmarkById(context, context.demo_trip.end_id);
+    return start && end ? { start, end, mode: context.demo_trip.mode } : null;
+  })();
+  /** True when the current trip already is the demo trip, so offering it again would not help. */
+  const onDemoTrip =
+    !!demoTrip &&
+    state.start?.landmarkId === demoTrip.start.id &&
+    state.end?.landmarkId === demoTrip.end.id &&
+    state.mode === demoTrip.mode;
+
+  const runDemoTrip = () => {
+    if (!demoTrip) return;
+    const start = { coord: demoTrip.start.coord, landmarkId: demoTrip.start.id };
+    const end = { coord: demoTrip.end.coord, landmarkId: demoTrip.end.id };
+    dispatch({ type: "trip_set", start, end, mode: demoTrip.mode });
+    runCompare(start.coord, end.coord, demoTrip.mode);
+  };
+
+  const compareCurrent = () => {
+    if (state.start && state.end) runCompare(state.start.coord, state.end.coord, state.mode);
+  };
+
+  // --- Shareable link ----------------------------------------------------------
+
+  // Open the trip from the link once context has loaded; compare if it is complete.
+  useEffect(() => {
+    if (!context || linkApplied.current) return;
+    linkApplied.current = true;
+    const start = LINK.start ? resolvePlace(LINK.start, context.landmarks) : null;
+    const end = LINK.end ? resolvePlace(LINK.end, context.landmarks) : null;
+    if (!LINK.start && !LINK.end) return;
+    const mode = LINK.mode && context.modes.find((m) => m.mode === LINK.mode)?.available ? LINK.mode : state.mode;
+    const problem =
+      (LINK.start && !start) || (LINK.end && !end)
+        ? "This link names a place we don't know, so it was left out."
+        : start && end
+          ? endpointProblem(end.coord, start.coord, context.pilot.bbox, context.pilot.max_route_m) ??
+            endpointProblem(start.coord, end.coord, context.pilot.bbox, context.pilot.max_route_m)
+          : null;
+    if (start && end && !problem) {
+      dispatch({ type: "trip_set", start, end, mode });
+      runCompare(start.coord, end.coord, mode);
+      return;
+    }
+    if (mode !== state.mode) dispatch({ type: "mode_set", mode });
+    if (start && !problem) dispatch({ type: "endpoint_set", which: "start", endpoint: start });
+    if (end && !problem) dispatch({ type: "endpoint_set", which: "end", endpoint: end });
+    if (problem) dispatch({ type: "notice", message: problem });
+    // runCompare and state.mode are read once here on purpose: this runs a single time.
+  }, [context]);
+
+  const results = state.compare.status === "ready" ? state.compare.data : null;
+
+  // Apply the link's departure time once, when its results arrive.
+  useEffect(() => {
+    if (!results || !pendingAt.current) return;
+    const slot = results.options.findIndex((o) => formatTimeIST(o.departure_utc) === pendingAt.current);
+    pendingAt.current = null;
+    if (slot >= 0) dispatch({ type: "slot_set", slot });
+  }, [results]);
+
+  // Keep the address bar in step with the trip, without adding history entries.
+  const selectedAt = results?.options[state.slot] ? formatTimeIST(results.options[state.slot]!.departure_utc) : null;
+  useEffect(() => {
+    if (!linkApplied.current) return;
+    const search = tripLinkSearch(window.location.search, { start: state.start, end: state.end, mode: state.mode, at: selectedAt });
+    if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}`);
+  }, [state.start, state.end, state.mode, selectedAt]);
+
+  // --- Render ----------------------------------------------------------------
+
+  const showIntro = !state.start && !state.end && state.compare.status === "idle";
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="wordmark">
+          <h1>
+            <svg className="wordmark-mark" viewBox="0 0 24 24" aria-hidden="true">
+              <path className="breath-1" d="M3 8h9.5a2.5 2.5 0 1 0-2.5-2.5" />
+              <path className="breath-2" d="M3 13h14.5a2.5 2.5 0 1 1-2.5 2.5" />
+              <path className="breath-3" d="M3 18h6" />
+            </svg>
+            BreathRoute
+          </h1>
+          <p>Breathe less smog on your morning walk or run.</p>
+        </div>
+        <DataBadge context={state.context} />
+      </header>
+
+      {/* The planner comes first in reading order and sits on the left, as in map apps people know. */}
+      <aside className="app-panel" aria-label="Trip planner">
+        {state.context.status === "loading" && (
+          <div className="panel-section status" role="status">
+            <p>Loading air-quality data for the pilot zone…</p>
+          </div>
+        )}
+
+        {state.context.status === "error" && (
+          <div className="panel-section status" role="alert">
+            <p className="status-error">{state.context.message}</p>
+            <p>Air-quality data is needed before routes can be compared.</p>
+            <button type="button" className="button button-secondary" onClick={() => loadContext()}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {context && (
+          <>
+            <TripControls
+              landmarks={context.landmarks}
+              modes={context.modes}
+              start={state.start}
+              end={state.end}
+              mode={state.mode}
+              picking={state.picking}
+              notice={state.notice}
+              comparing={state.compare.status === "loading"}
+              showIntro={showIntro}
+              collapsed={(state.compare.status === "ready" || state.compare.status === "loading") && !editingTrip}
+              onExpand={() => setEditingTrip(true)}
+              demoTrip={demoTrip}
+              onDemoTrip={runDemoTrip}
+              onPick={(which) => dispatch({ type: "picking_set", which })}
+              onLandmark={handleLandmark}
+              onRemoveEndpoint={removeEndpoint}
+              onLocate={locateStart}
+              locating={locating}
+              onSwap={() => {
+                cancelInFlight();
+                dispatch({ type: "endpoints_swapped" });
+              }}
+              onClearTrip={() => {
+                cancelInFlight();
+                dispatch({ type: "trip_cleared" });
+              }}
+              onMode={(mode) => {
+                cancelInFlight();
+                dispatch({ type: "mode_set", mode });
+              }}
+              onCompare={compareCurrent}
+            />
+            <RouteComparison
+              compare={state.compare}
+              slot={state.slot}
+              selectedRouteId={state.selectedRouteId}
+              onSlot={(slot) => dispatch({ type: "slot_set", slot })}
+              canUseDemo={!!demoTrip && !onDemoTrip}
+              mode={state.mode}
+              center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
+              onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
+              onRetry={compareCurrent}
+              onDemoTrip={runDemoTrip}
+            />
+            <AirFooter context={context} results={results} />
+          </>
+        )}
+      </aside>
+
+      <main className="app-map">
+        {context && (
+          <MapBoundary>
+            <RouteMap
+              bbox={context.pilot.bbox}
+              pilotName={context.pilot.name}
+              stations={context.stations}
+              start={state.start}
+              end={state.end}
+              picking={state.picking}
+              routes={results?.routes ?? null}
+              option={results?.options[state.slot]}
+              selectedRouteId={state.selectedRouteId}
+              onMapClick={handleMapClick}
+              onEndpointDrag={(which, point) => trySetEndpoint(which, { coord: point, landmarkId: null })}
+              onEndpointRemove={removeEndpoint}
+              onRouteSelect={(routeId) => dispatch({ type: "route_selected", routeId })}
+              onCancelPicking={() => dispatch({ type: "picking_set", which: null })}
+            />
+          </MapBoundary>
+        )}
+      </main>
+    </div>
+  );
+}
