@@ -119,10 +119,13 @@ class RoutingSegmentsTests(unittest.TestCase):
         self.assertAlmostEqual(walk["duration_s"], 720.0, places=6)
         expected_run_s = 1000.0 / (DEFAULT_RUN_SPEED_KMH * 1000.0 / 3600.0)
         self.assertAlmostEqual(run_default["duration_s"], expected_run_s, places=6)
+        self.assertEqual(run_default["run_speed_km_h"], DEFAULT_RUN_SPEED_KMH)
+        self.assertNotIn("run_speed_km_h", walk)
 
         with patch.dict(os.environ, {"RUN_SPEED_KMH": "10.0"}):
             run_env = build_route(coords, 1000.0, 720.0, "run", "foot-walking")
         self.assertAlmostEqual(run_env["duration_s"], 360.0, places=6)
+        self.assertEqual(run_env["run_speed_km_h"], 10.0)
 
         cycle = build_route(coords, 1000.0, 240.0, "cycle", "cycling-regular")
         self.assertNotEqual(cycle["route_id"], walk["route_id"])

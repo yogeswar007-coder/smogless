@@ -31,7 +31,7 @@ Activate the environment with `conda activate breathroute` whenever you open a n
 
 ### API credentials
 
-Register for an [OpenAQ API key](https://explore.openaq.org/register) (M1) and an [openrouteservice API key](https://openrouteservice.org/dev/#/signup) (M2). Create a local `.env` file if it does not already exist.
+Register for an [OpenAQ API key](https://explore.openaq.org/register) (M1) and an [openrouteservice API key via HeiGIT](https://account.heigit.org/) (M2). Create a local `.env` file if it does not already exist.
 
 ```bash
 cp -n .env.example .env
@@ -267,4 +267,4 @@ Checkpoint rule: 15 min sync every 3–4 hours; each member shares what runs, ne
 - [ORS waytype mapping](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/waytype), [extra info](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/).
 - [OSM attribution](https://www.openstreetmap.org/copyright); respect route, tile, station, and weather data licenses/terms. 
 - [AWS Lambda/API Gateway example](https://docs.aws.amazon.com/lambda/latest/dg/services-apigateway-tutorial.html). Verify account budget/entitlements; don't assume free usage.
-- OpenAQ authentication, Delhi monitor coverage, Open-Meteo forecasts and held-out validation have been tested. The local backend and improved air-quality integration pass their automated checks. Real ORS routes and AWS deployment remain separate integration checkpoints in the current checkout.
+- OpenAQ authentication, Delhi monitor coverage, Open-Meteo forecasts, held-out validation and real ORS routing have been verified locally. On a fixed ten-pair running benchmark using December 17 measured pollution and December 19 ORS geometry, all 232 route/departure estimates were available (limited spatial support). Seven of 80 comparisons selected a different minimum-dose candidate, all with estimated reductions below 1% (maximum 0.85%). Local live API smoke tests returned HTTP 200 for walking, running and cycling, with a route-cache hit on repeat. See the [routing benchmark and replay handoff](docs/Member-2-Routing-README.md#real-ors-benchmark--19-dec). The measured-only replay import and AWS deployment are the next integration checkpoints.

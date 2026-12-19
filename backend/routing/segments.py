@@ -336,6 +336,8 @@ def build_route(
         "geometry": {"type": "LineString", "coordinates": coords},
         "segments": segments,
     }
+    if mode == "run":
+        route["run_speed_km_h"] = speed_kmh
     validate_route(route, enforce_distance_cap=False)
     return route
 
@@ -353,6 +355,10 @@ def validate_route(route: dict[str, Any], *, enforce_distance_cap: bool = True) 
         raise ValueError("Route distance_m and duration_s must be positive and finite.")
     if enforce_distance_cap and distance_m > MAX_ROUTE_DISTANCE_M:
         raise ValueError(f"Route distance_m ({distance_m}) exceeds {MAX_ROUTE_DISTANCE_M} m cap.")
+    if "run_speed_km_h" in route:
+        speed = route["run_speed_km_h"]
+        if not is_positive_number(speed) or not math.isclose(distance_m / duration_s * 3.6, speed):
+            raise ValueError("Running pace must match route distance and duration.")
 
     geometry = route.get("geometry")
     if not isinstance(geometry, dict) or geometry.get("type") != "LineString":

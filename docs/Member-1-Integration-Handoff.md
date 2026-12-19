@@ -1,6 +1,6 @@
 # Member 1 integration handoff — idw-v2
 
-Updated 19 December 2026 after the M2 routing and M4 frontend merges (`1238b45`). The service area remains `[77.17, 28.57, 77.26, 28.66]` in WGS84 longitude/latitude, with a 5 km monitoring buffer. All three local software layers are present. Current integration tasks focus on live route credentials, correct departure/replay selection, scientific UI wording and deployment.
+Updated 19 December 2026 after the M2 routing and M4 frontend merges (`1238b45`) and verified real ORS benchmark. The service area remains `[77.17, 28.57, 77.26, 28.66]` in WGS84 longitude/latitude, with a 5 km monitoring buffer. All three local software layers are present. Current integration tasks focus on correct departure/replay selection, scientific UI wording and deployment.
 
 ## Ready and verified
 
@@ -13,8 +13,9 @@ Updated 19 December 2026 after the M2 routing and M4 frontend merges (`1238b45`)
 | Local `GET /v1/context` | HTTP 200 on Dec 19 with 15 aligned monitors, 96 forecast hours and the 244-sample historical validation report automatically attached |
 | Integrated route scoring | The merged M2 normalizer and ranker plus M1 scorer produced 80/80 estimates on two saved real OSM foot-route trips, walk and run, across eight departures using the Dec 17 measured snapshot |
 | Measured-only replay air snapshot | Dec 17, 06:00–13:00 IST; 17 complete monitor sites and 136 station-hours |
-| Normal live route comparison | Modules are present; this machine's ORS key is unset, producing HTTP 502 dependency |
-| Combined backend and frontend | 116 Python tests, 43 frontend tests and production Vite build passed; deployment unverified |
+| Normal live route comparison | Actual ORS + live M1 snapshot, HTTP 200 for walk/run/cycle on Lodhi Garden → India Gate, 56/56 available scores, repeat run cache hit |
+| Fixed real ORS benchmark | Ten public pairs, 29 routes, 232/232 available estimates, 7/80 minimum-dose route changes, maximum 0.85% modeled reduction, all limited |
+| Combined backend and frontend | 119 Python tests, 43 frontend tests and production Vite build passed; deployment unverified |
 
 The validation report evaluates background spatial interpolation; its updated full-report MAE is 34.37 µg/m³ and RMSE is 45.86 µg/m³ on 244 successful folds. The matched comparisons in the [shared README](../README.md#current-air-quality-model-idw-v2-18-december-2026) are the appropriate before/after accuracy claims. Do not present synthetic route test results as verified journeys or measured dose improvements.
 
@@ -41,6 +42,7 @@ The local code-only ZIP exporter (`python backend/package_local.py`) includes M1
 
 ## Member 2 — routing integration tasks
 
+- Completed locally. The [actual ten-pair benchmark and data handoff](Member-2-Routing-README.md#real-ors-benchmark--19-dec) contain real ORS geometry retrieved on Dec 19, all eight departure scores from Dec 17 measured fields and 6/10 km/h timing sensitivity. Two ORS replay bundles are prepared. The primary `dec17-lodhi-india-run-ors` trip has three routes and the fastest estimated dose varies from 130.92 µg at 06:00 to 141.31 µg at 09:30 IST. The alternate `dec17-khan-safdarjung-run-ors` demonstrates a near tie. All observed estimated route reductions were under 1% and should be treated as similar under the UI's 2% display threshold. Normalized run routes now carry `run_speed_km_h` for M3 to forward. The following contract checks apply to deployment.
 - The required `backend/routing/provider.py` and `backend/routing/rank.py` modules are merged and their tests pass. Verify the real ORS request in the intended deployment environment and provide the actual normalized route candidates using the [existing contracts](TEAM_HANDOFF.md#members-1-and-2--python-contract).
 - Verify real permitted access profiles and a public Delhi trip. Start from the example coordinates `[77.21, 28.61]` to `[77.23, 28.62]` if the provider confirms navigability and usable alternatives. Keep the existing pilot bounds and 10 km route cap. Normalized segments must remain ordered, have positive `length_m`/`duration_s`, a midpoint and valid road class; segment totals must reconcile within 1% of route totals. Pollution coverage at individual samples must be respected, even if the candidate provider returns a path outside the service region.
 - Provide actual candidate geometry and normalized segments with provider/profile, attribution and original retrieval timestamp for the replay. Use one real trip for initial integration before the larger benchmark. Record one-route or unavailable cases honestly.
@@ -51,7 +53,7 @@ The local code-only ZIP exporter (`python backend/package_local.py`) includes M1
 - The existing `api.adapters.fetch/score/candidates/rank` imports now work. Configure `AIR_VALIDATION_REPORT_PATH` locally and package or provision the approved validation report for scheduled ingestion and deployment. The v2 report is compatible with the existing `/v1/context` response. A live refresh has been tested through the normal CLI with actual providers and automatic report attachment. Set server-side ORS credentials for real comparisons and expose the actual M2 run-speed assumption in the compare response.
 - A live snapshot can include monitoring sites outside `pilot_bounds`; route eligibility is still determined by the existing pilot bounds. Preserve the snapshot's `model_version`, hourly valid and observed timestamps, warnings and validation metadata. Current source readings may be substantially older than the retrieval time, so retain the freshness checks and original timestamps.
 - **Measured-only replay integration needs a small validator change.** The prepared `.local/air-feasibility/recorded_snapshot_v2.json` has `data_mode=recorded`, actual retrieval completion `2026-12-18T16:44:06.465452Z`, `anchor_utc=2026-12-17T00:30:00Z`, a fixed measured `station_series` cohort and continuous `hourly_curve` through `2026-12-17T07:30:00Z`. The curve contains the measured cohort mean for coverage metadata; `provenance.hourly_curve_kind` is `recorded_monitor_mean` and forecast issuance is null. Actual model scoring uses the measured station fields. The current `api.service.validate_snapshot` rejects the historical retrieval delay, and `api.replays.validate` requires a non-null `forecast_issued_at_utc`. Allow retrospective retrieval for recorded observations, verify their valid times precede or equal retrieval, and allow null forecast issuance for measured-only replay with its measured series. Keep the existing live freshness and forecast-based replay checks. Preserve truthful timestamps instead of replacing them with the replay date.
-- With M2's verified candidate geometry, construct the existing replay bundle with manifest, query, M1 snapshot, normalized routes and original route provenance. Set historical pollution date and actual geometry retrieval timestamp independently. Confirm the applicable redistribution terms before publishing a real replay artifact. Run the existing import/compare/context checks, then verify the scheduler and deployed endpoints. No cloud deployment has been verified by M1.
+- M2 has constructed two actual replay bundles under `.local/air-feasibility/`: `m2_recorded_ors_lodhi_india_run.json` and `m2_recorded_ors_khan_safdarjung_run.json`. They contain manifest, query, M1 snapshot, normalized routes and genuine ORS retrieval provenance. Historical pollution date and route retrieval timestamp are independent. Confirm applicable redistribution terms before publishing a real replay artifact. Run the existing import/compare/context checks, then verify the scheduler and deployed endpoints. No cloud deployment has been verified by M1.
 
 ## Member 4 — frontend tasks
 
@@ -97,7 +99,7 @@ The retrieval timestamp in this example belongs to these exact archived source r
 
 ## Next joint checkpoint
 
-1. M2 verifies an actual ORS trip using configured provider credentials and supplies normalized route provenance for replay.
-2. M3 checks live compare, implements measured-only replay metadata support, and prepares the deployed API, report artifact and package.
+1. M2's actual ORS verification, fixed ten-pair benchmark and measured route pairing are complete locally.
+2. M3 implements measured-only replay metadata support, forwards actual pace, announces supported dates, and prepares the deployed API, report artifact and package. Local live compare is verified.
 3. M4 fixes live departure/replay selection and the scientific labels, connects validated responses and exercises unavailable/limited/one-route cases.
-4. M1 + M2 complete the predeclared route benchmark and choose a truthful recorded demo. The two saved OSM trips were scored on Dec 17 with all 80 estimates available and the fastest candidate also achieving minimum estimated dose in all 32 route/mode departures. Keep the held-out station accuracy metrics separate from the route estimates.
+4. M1 + M2's fixed ten-pair benchmark and primary recorded demo are ready. M1 verifies final API output and scientific labels after integration. Keep the held-out station accuracy metrics separate from the route estimates.
