@@ -1,0 +1,241 @@
+/* The winter layer. Decoration only: nothing here takes clicks or carries data. */
+
+/* ---------- Snowfall: above the app, below the dialog (top layer) ---------- */
+
+.snowfall {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.snow-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.snow-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.snow-toggle[aria-pressed="false"] {
+  color: rgb(255 255 255 / 0.5);
+}
+
+.snow-toggle:hover {
+  border-color: rgb(255 255 255 / 0.5);
+}
+
+.snow-toggle:focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Christmas lights, hanging just under the header ---------- */
+
+.lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 3px);
+  height: 26px;
+  display: flex;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.lights-loop {
+  flex: none;
+  overflow: visible;
+}
+
+.lights-wire {
+  fill: none;
+  stroke: #2d3949;
+  stroke-width: 1.4;
+}
+
+.lights-glow {
+  opacity: 0.35;
+  animation: lights-twinkle 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes lights-twinkle {
+  from {
+    opacity: 0.08;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* ---------- The scene at the foot of the panel ---------- */
+
+.winter-scene {
+  margin-top: auto;
+  padding-top: var(--s5);
+  pointer-events: none;
+}
+
+.winter-scene svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.scene-twinkle {
+  animation: scene-twinkle 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes scene-twinkle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.scene-star {
+  filter: drop-shadow(0 0 4px rgb(242 182 59 / 0.8));
+}
+
+/* ---------- Frost: a thin rim at the map's edge, nothing over the map itself ---------- */
+
+.frost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: inset 0 0 14px 2px rgb(255 255 255 / 0.95), inset 0 0 2px 1px rgb(200 215 232 / 0.8);
+}
+
+/* ---------- Snow resting on things ---------- */
+
+/* A lumpy drift with a cool shadow, sitting on an element's top edge. */
+.snowcap::before,
+.route-option[aria-pressed="true"]::before,
+.trip-sample::before,
+.button-primary:not(:disabled)::before,
+.time-cell[data-light="night"]::before,
+.time-cell[data-light="twilight"]::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -5px;
+  height: 10px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 5 Q4 0 9 3 Q13 -1 19 3 Q24 0 29 3 Q34 0 40 5 L40 6 Q36 9 32 7 Q28 10 24 7 Q19 10 15 7 Q10 10 6 7 Q3 9 0 6 Z' fill='%23fff' stroke='%23c5d1dd' stroke-width='0.7'/%3E%3C/svg%3E")
+    repeat-x left top / 40px 10px;
+  z-index: 1;
+}
+
+.route-option[aria-pressed="true"],
+.trip-sample,
+.button-primary {
+  position: relative;
+}
+
+.time-cell[data-light="night"]::before,
+.time-cell[data-light="twilight"]::before {
+  left: 3px;
+  right: 3px;
+  top: -4px;
+  height: 8px;
+  background-size: 32px 8px;
+}
+
+/* The best time wears the star off the top of the tree. */
+.time-cell[data-best] .time-cell-delta::before {
+  content: "\2605";
+  margin-right: 3px;
+  color: #f2b63b;
+}
+
+/* ---------- Loading: the snowman stacks itself ---------- */
+
+.snowman-building {
+  flex: none;
+  width: 48px;
+  height: 64px;
+}
+
+.snowman-building circle {
+  fill: #fff;
+  stroke: #8fa2b7;
+  stroke-width: 1.4;
+}
+
+.snowman-building .sb-1,
+.snowman-building .sb-2,
+.snowman-building .sb-3 {
+  animation: sb-drop 2.4s ease-in infinite;
+  opacity: 0;
+}
+
+.snowman-building .sb-2 {
+  animation-delay: 0.3s;
+}
+
+.snowman-building .sb-3 {
+  animation-delay: 0.6s;
+}
+
+@keyframes sb-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* Reduced motion: the snowman just stands there, the lights glow steadily. */
+@media (prefers-reduced-motion: reduce) {
+  .snowman-building .sb-1,
+  .snowman-building .sb-2,
+  .snowman-building .sb-3 {
+    animation: none;
+    opacity: 1;
+  }
+
+  .lights-glow,
+  .scene-twinkle {
+    animation: none;
+  }
+}
+
+/* Keep the map's buttons clear of the lights. */
+.app-map .maplibregl-ctrl-top-left,
+.app-map .maplibregl-ctrl-top-right {
+  top: 16px;
+}
+
+/* Panel sections keep their height; only the scene's top margin stretches. */
+.app-panel > * {
+  flex-shrink: 0;
+}

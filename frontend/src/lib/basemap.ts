@@ -1,6 +1,6 @@
 /**
  * Basemap: OpenFreeMap's "positron" style (OpenStreetMap data, no API key),
- * recoloured into BreathRoute's quiet winter-haze palette.
+ * recoloured as a snow-covered Delhi.
  *
  * MapLibre is only the renderer; OpenFreeMap serves the tiles. We fetch their
  * style JSON and override a few paint properties by layer id, so the map
@@ -10,23 +10,26 @@ import type { StyleSpecification, LayerSpecification } from "maplibre-gl";
 
 export const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
+/**
+ * Delhi under snow (Winter Hacks edition): white land and rooftops, roads
+ * cleared to grey slush, water iced over blue. Parks stay green so they
+ * still read as parks. Route lines remain the only strong colour.
+ */
 const HAZE = {
-  land: "#E7EAED",
-  residential: "#E3E6EA",
-  // Parks and woods in a pale winter sage: visible for finding your way
-  // (Lodhi Garden, the India Gate lawns), still quieter than any route line.
-  park: "#D2E2D4",
-  wood: "#C9DCCC",
-  water: "#C8D2DA",
-  building: "#DCE0E4",
-  buildingEdge: "#D0D5DB",
-  roadMinor: "#F3F4F6",
-  roadMajor: "#FAFBFC",
-  roadCasing: "#CDD3D9",
-  path: "#EDEFF2",
-  rail: "#D3D8DD",
-  label: "#5A6472",
-  labelHalo: "#E9ECEF",
+  land: "#F5F8FB",
+  residential: "#F0F4F8",
+  park: "#CFE2D5",
+  wood: "#C2DACB",
+  water: "#BCD2E8",
+  building: "#E6ECF2",
+  buildingEdge: "#CFD9E4",
+  roadMinor: "#DFE5EC",
+  roadMajor: "#D3DBE4",
+  roadCasing: "#C3CDD8",
+  path: "#E6EBF1",
+  rail: "#C9D2DC",
+  label: "#4D5A6B",
+  labelHalo: "#F5F8FB",
 };
 
 /** Paint overrides keyed by positron layer id. */
