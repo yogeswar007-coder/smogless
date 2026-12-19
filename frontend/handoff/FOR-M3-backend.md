@@ -11,7 +11,7 @@ The frontend needs **no changes** to work with your current API. The asks below 
 ### 1. The deployed API URL and the Amplify domain (blocks deployment)
 
 - Send me the API Gateway URL. I build with `VITE_API_BASE_URL=<url>`. It's public by design, so no keys are involved.
-- Tell me the Amplify domain once it exists. I need it for two things: your CORS allow-list (ask 3), and the link-preview image, which WhatsApp only reads from an absolute URL (`index.html`, `og:image`).
+- **Amplify is live: `https://smogless.amplify.app`** (Amplify Hosting, ap-south-1, root directory `frontend`, deploys on every push to `main`). Use it as your stack's `FrontendOrigin`, exactly as written, with no trailing slash. The link-preview image in `index.html` now points at it.
 - Amplify settings: `amplify.yml` (repo root) is ready (monorepo `appRoot: frontend`, Node 22, runs the tests, publishes `dist`). Set `VITE_API_BASE_URL` and `VITE_DATA_MODE` (`synthetic` until live data works) as Amplify environment variables.
 
 ### 2. A demo trip your synthetic API accepts
