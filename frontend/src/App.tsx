@@ -3,12 +3,13 @@
  * plain props to the components. Components never fetch.
  */
 import { Component, useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
-import type { ContextResponse, DataMode, Landmark, LonLat, Mode } from "./api/types";
+import type { ContextResponse, DataMode, Landmark, LonLat, Mode, Place } from "./api/types";
 import { ApiError, compare, getContext, usingFixtures } from "./api/client";
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST } from "./lib/format";
 import { pickTripDate } from "./lib/tripDate";
+import { placeLabel } from "./lib/places";
 import { parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
@@ -235,6 +236,12 @@ export default function App() {
     if (landmark) trySetEndpoint(which, { coord: landmark.coord, landmarkId });
   };
 
+  /** An address from search: keep its name so the panel and share text say "Hauz Khas Village", not "Dropped pin". */
+  const handlePlace = (which: Which, place: Place) => {
+    const { title } = placeLabel(place);
+    trySetEndpoint(which, { coord: place.coord, landmarkId: null, name: title });
+  };
+
   const demoTrip = (() => {
     if (!context?.demo_trip) return null;
     const start = landmarkById(context, context.demo_trip.start_id);
@@ -378,6 +385,8 @@ export default function App() {
               onDemoTrip={runDemoTrip}
               onPick={(which) => dispatch({ type: "picking_set", which })}
               onLandmark={handleLandmark}
+              onPlace={handlePlace}
+              bbox={context.pilot.bbox}
               onRemoveEndpoint={removeEndpoint}
               onLocate={locateStart}
               locating={locating}

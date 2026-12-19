@@ -113,25 +113,126 @@
   line-height: 1.2;
 }
 
-.endpoint-field select {
+.endpoint-search {
   width: 100%;
   min-height: 32px;
-  padding: 0 28px 0 var(--s2);
+  padding: 0 var(--s2);
   border: 1px solid transparent;
   border-radius: var(--radius-tag);
-  background: transparent
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%235A6472' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    no-repeat right 8px center / 12px;
-  appearance: none;
+  background: transparent;
   font: inherit;
   font-weight: 650;
   color: var(--ink);
   text-overflow: ellipsis;
+}
+
+.endpoint-search::placeholder {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+/* While typing, the chosen place stays visible as the placeholder: make it read as the current value. */
+.endpoint-search:focus::placeholder {
+  color: #8a93a0;
+}
+
+.endpoint-search:hover {
+  border-color: var(--rule);
+}
+
+.endpoint-search:focus {
+  outline: none;
+  border-color: var(--rule-strong);
+  background: var(--surface-raised);
+}
+
+/* ---------- Suggestions under a field ---------- */
+
+.endpoint-field {
+  position: relative;
+}
+
+.endpoint-field[data-open] {
+  z-index: 30;
+}
+
+.place-menu {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: -1px;
+  right: -1px;
+  padding: var(--s1) 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: 0 10px 28px rgb(22 32 44 / 0.16);
+}
+
+.place-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+}
+
+.place-option {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s3);
+  padding: 10px var(--s3);
   cursor: pointer;
 }
 
-.endpoint-field select:hover {
-  border-color: var(--rule);
+.place-option[aria-selected="true"] {
+  background: #eef2f8;
+}
+
+.place-option-icon {
+  display: grid;
+  place-items: center;
+  padding-top: 2px;
+  color: var(--ink-muted);
+}
+
+.place-option-text {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.place-option-title {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-option-detail {
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-menu-note {
+  padding: var(--s2) var(--s3);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.place-menu-note[data-error] {
+  color: var(--caution);
+  font-weight: 650;
+}
+
+.place-menu-credit {
+  padding: var(--s1) var(--s3) 2px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-muted);
+  font-size: 11px;
 }
 
 .endpoint-coord {

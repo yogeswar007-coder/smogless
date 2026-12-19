@@ -6,7 +6,7 @@
  * and demoed before the backend exists. Components never know which one
  * answered: they read `data_mode` from the payload, like they will in prod.
  */
-import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, LonLat } from "./types";
+import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, LonLat, Place } from "./types";
 import syntheticContext from "../fixtures/synthetic-context.json";
 import { haversineM } from "../lib/geo";
 import { DEFAULT_DEMO_TRIP, DEFAULT_MODES, LANDMARKS, MAX_ROUTE_M, PILOT_NAME, SOURCE_INFO } from "../config/pilot";
@@ -198,6 +198,35 @@ export async function compare(req: CompareRequest, signal?: AbortSignal): Promis
   );
   assertCompare(data);
   return data;
+}
+
+/** Searches already made this visit. Typing back over a word costs no request. */
+const placeCache = new Map<string, Place[]>();
+const PLACE_CACHE_SIZE = 50;
+
+/**
+ * Places matching what someone typed, from Amazon Location Service via
+ * GET /v1/places. The API limits results to the pilot area. Without a backend
+ * (fixture mode) there is nothing to search: the box still offers the preset places.
+ */
+export async function searchPlaces(text: string, signal?: AbortSignal): Promise<Place[]> {
+  const q = text.trim();
+  const key = q.toLowerCase();
+  const cached = placeCache.get(key);
+  if (cached) return cached;
+  let places: Place[];
+  if (usingFixtures) {
+    places = [];
+  } else {
+    const data = await request<{ places?: unknown }>(`/v1/places?${new URLSearchParams({ q })}`, { method: "GET" }, signal);
+    if (!Array.isArray(data.places)) throw new ApiError("malformed", "The place search did not match the expected format.");
+    places = (data.places as Place[]).filter(
+      (p) => typeof p?.name === "string" && typeof p.address === "string" && Array.isArray(p.coord) && p.coord.length === 2,
+    );
+  }
+  if (placeCache.size >= PLACE_CACHE_SIZE) placeCache.delete(placeCache.keys().next().value!);
+  placeCache.set(key, places);
+  return places;
 }
 
 // ---------------------------------------------------------------------------

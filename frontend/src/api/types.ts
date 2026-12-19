@@ -109,6 +109,14 @@ export interface Landmark {
   coord: LonLat;
 }
 
+/** One result from GET /v1/places (Amazon Location Service, via M3's API). */
+export interface Place {
+  id: string;
+  name: string;
+  address: string;
+  coord: LonLat;
+}
+
 export interface ModeInfo {
   mode: Mode;
   available: boolean;

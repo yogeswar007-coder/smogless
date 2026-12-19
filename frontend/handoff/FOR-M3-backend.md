@@ -61,7 +61,7 @@ M1's `backend/air/` needs Python 3.10 or later (`int | str` syntax); on 3.9, 7 t
 | `stations[].provider` | Not shown | Shown in the station popup |
 | `validation` | `null` shows "Not tested against real stations yet." | M1's report shows MAE and RMSE under "The numbers for this route" |
 
-### 8. Place search with Amazon Location Service (decided 19 Dec, not built yet)
+### 8. Place search with Amazon Location Service (done 20 Dec: `GET /v1/places` deployed; the Start and Destination fields search it)
 
 Today people can only choose from a short landmark list or tap the map. We want Uber/Rapido-style search: type a street, market or block ("Prithviraj Road", "Block 5, Lodhi Colony") and pick from suggestions. **We'll use Amazon Location Service for this.** It's also a visible AWS piece for the judges.
 

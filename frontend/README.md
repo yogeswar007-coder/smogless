@@ -68,7 +68,7 @@ What the unit tests pin down:
 src/api/        types.ts (the contract), client.ts (HTTP, fixtures, normalizing M3's context)
 src/config/     pilot.ts: places, default demo trip and mode notes the frontend owns
 src/lib/        pure logic with tests: compare (wording), exposure (dose formula, data quality, chart ticks),
-                aqi (CPCB bands), sun (daylight), tripDate, tripLink, geo, format
+                aqi (CPCB bands), sun (daylight), places (search labels), tripDate, tripLink, geo, format
 src/components/ RouteMap, TripControls, RouteComparison (answer), TimeStrip (when to leave),
                 RouteOptions (route cards), ExposureDetails ("The numbers for this route": dose chart,
                 formula, station distance, data quality, MAE/RMSE), AirFooter (today's air + "How we estimate"

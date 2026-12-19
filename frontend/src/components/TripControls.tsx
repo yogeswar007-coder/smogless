@@ -1,13 +1,16 @@
 /**
  * Trip setup: start, destination, travel mode and the Compare action.
  *
- * Every map interaction has a keyboard equivalent here: a landmark list for
- * each endpoint and native radio buttons for the mode.
+ * Every map interaction has a keyboard equivalent here: a search box for each
+ * endpoint (preset places plus addresses) and native radio buttons for the mode.
  */
 import "./TripControls.css";
-import type { Landmark, Mode, ModeInfo } from "../api/types";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Landmark, Mode, ModeInfo, Place } from "../api/types";
 import type { Endpoint, Which } from "../state";
-import { haversineM } from "../lib/geo";
+import { ApiError, searchPlaces } from "../api/client";
+import { haversineM, insideBBox, type BBox } from "../lib/geo";
+import { distinctPlaces, matchingLandmarks, placeLabel } from "../lib/places";
 
 interface TripControlsProps {
   landmarks: Landmark[];
@@ -27,6 +30,10 @@ interface TripControlsProps {
   onDemoTrip: () => void;
   onPick: (which: Which | null) => void;
   onLandmark: (which: Which, landmarkId: string) => void;
+  /** Set an endpoint from an address search result. */
+  onPlace: (which: Which, place: Place) => void;
+  /** Pilot area [west, south, east, north]. */
+  bbox: BBox;
   onRemoveEndpoint: (which: Which) => void;
   /** Set the start from the phone's location. */
   onLocate: () => void;
@@ -40,7 +47,6 @@ interface TripControlsProps {
 const MODE_NAME: Record<Mode, string> = { walk: "Walk", run: "Run", cycle: "Cycle" };
 const MODE_VERB: Record<Mode, string> = { walk: "walking", run: "running", cycle: "cycling" };
 const MODE_GERUND: Record<Mode, string> = { walk: "Walking", run: "Running", cycle: "Cycling" };
-const MAP_POINT = "__map";
 
 function formatCoord([lon, lat]: [number, number]): string {
   return `${lat.toFixed(4)}° N, ${lon.toFixed(4)}° E`;
@@ -77,7 +83,10 @@ interface EndpointFieldProps {
   picking: boolean;
   onPick: (which: Which | null) => void;
   onLandmark: (which: Which, landmarkId: string) => void;
+  onPlace: (which: Which, place: Place) => void;
   onRemove: (which: Which) => void;
+  /** The area we compare routes in. Search can return places just outside it; those aren't offered. */
+  bbox: BBox;
 }
 
 function LocateIcon() {
@@ -96,27 +105,172 @@ function RemoveIcon() {
   );
 }
 
-function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark, onRemove }: EndpointFieldProps) {
-  const id = `endpoint-${which}`;
-  const label = which === "start" ? "Start" : "Destination";
-  const value = endpoint ? (endpoint.landmarkId ?? MAP_POINT) : "";
+function PinIcon() {
   return (
-    <div className="endpoint-field" data-which={which} data-picking={picking || undefined}>
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <path d="M10 18s5.5-5.2 5.5-9.5a5.5 5.5 0 10-11 0C4.5 12.8 10 18 10 18z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="10" cy="8.5" r="1.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Wait this long after the last keystroke before searching (the API allows 2 requests a second). */
+const SEARCH_DELAY_MS = 300;
+const MIN_QUERY = 2;
+
+type Suggestion =
+  | { key: string; kind: "landmark"; title: string; detail: string; landmarkId: string }
+  | { key: string; kind: "place"; title: string; detail: string; place: Place };
+
+type SearchState = { status: "idle" | "searching" | "done" } | { status: "error"; message: string };
+
+/**
+ * A start or destination field you can type into, like a ride app's.
+ * Suggestions: the preset places that match, then addresses from Amazon
+ * Location Service. Keyboard: arrows move, Enter picks, Escape closes.
+ */
+function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox }: EndpointFieldProps) {
+  const id = `endpoint-${which}`;
+  const listId = `${id}-options`;
+  const label = which === "start" ? "Start" : "Destination";
+  // null while not editing: the field then shows the chosen place's name.
+  const [query, setQuery] = useState<string | null>(null);
+  const [places, setPlaces] = useState<Place[]>([]);
+  /** How many matches fell outside the area, to explain an empty list. */
+  const [outside, setOutside] = useState(0);
+  const [search, setSearch] = useState<SearchState>({ status: "idle" });
+  const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  const editing = query !== null;
+  const typed = (query ?? "").trim();
+
+  useEffect(() => {
+    if (typed.length < MIN_QUERY) {
+      setPlaces([]);
+      setOutside(0);
+      setSearch({ status: "idle" });
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSearch({ status: "searching" });
+      searchPlaces(typed, controller.signal)
+        .then((found) => {
+          const distinct = distinctPlaces(found);
+          const inside = distinct.filter((p) => insideBBox(p.coord, bbox));
+          setPlaces(inside);
+          setOutside(distinct.length - inside.length);
+          setSearch({ status: "done" });
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          setPlaces([]);
+          setOutside(0);
+          const busy = err instanceof ApiError && err.kind === "rate_limited";
+          setSearch({
+            status: "error",
+            message: busy
+              ? "Too many searches at once. Wait a moment, then keep typing."
+              : "Address search isn't available right now. Choose a place below or pick one on the map.",
+          });
+        });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // bbox is fixed for the session; only the typed text starts a new search.
+  }, [typed]);
+
+  const suggestions: Suggestion[] = editing
+    ? [
+        ...matchingLandmarks(typed, landmarks).map((l) => ({
+          key: `l-${l.id}`,
+          kind: "landmark" as const,
+          title: l.name,
+          detail: "",
+          landmarkId: l.id,
+        })),
+        ...places.map((p, i) => ({ key: `p-${i}-${p.id}`, kind: "place" as const, ...placeLabel(p), place: p })),
+      ]
+    : [];
+  const open = editing && (suggestions.length > 0 || typed.length >= MIN_QUERY);
+
+  const close = () => {
+    setQuery(null);
+    setActive(-1);
+  };
+
+  const choose = (s: Suggestion) => {
+    if (s.kind === "landmark") onLandmark(which, s.landmarkId);
+    else onPlace(which, s.place);
+    close();
+    input.current?.blur();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!suggestions.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((a) => (a + step + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter") {
+      const pick = suggestions[active] ?? (typed ? suggestions[0] : undefined);
+      if (pick) {
+        e.preventDefault();
+        choose(pick);
+      }
+    } else if (e.key === "Escape" && editing) {
+      e.preventDefault();
+      close();
+    }
+  };
+
+  const status =
+    !editing || typed.length < MIN_QUERY
+      ? ""
+      : search.status === "searching"
+        ? "Searching…"
+        : search.status === "error"
+          ? search.message
+          : `${suggestions.length} ${suggestions.length === 1 ? "place" : "places"} found`;
+
+  return (
+    <div className="endpoint-field" data-which={which} data-picking={picking || undefined} data-open={open || undefined}>
       <span className="endpoint-glyph" aria-hidden="true" />
       <div className="endpoint-field-input">
         <label htmlFor={id} className="endpoint-field-label">
           {label}
         </label>
-        <select id={id} value={value} onChange={(e) => onLandmark(which, e.target.value)}>
-          <option value="">{picking ? "Click the map, or choose a place" : "Choose a place"}</option>
-          {landmarks.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-          {value === MAP_POINT && endpoint && <option value={MAP_POINT}>{endpointName(endpoint, landmarks)}</option>}
-        </select>
-        {endpoint && endpoint.landmarkId === null && <p className="endpoint-coord">{formatCoord(endpoint.coord)}</p>}
+        <input
+          ref={input}
+          id={id}
+          type="text"
+          role="combobox"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="search"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+          className="endpoint-search"
+          placeholder={endpoint ? endpointName(endpoint, landmarks) : picking ? "Search, or tap the map" : "Search a place or address"}
+          value={editing ? query : endpoint ? endpointName(endpoint, landmarks) : ""}
+          onFocus={() => setQuery("")}
+          onBlur={close}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(-1);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {!editing && endpoint && endpoint.landmarkId === null && !endpoint.name && (
+          <p className="endpoint-coord">{formatCoord(endpoint.coord)}</p>
+        )}
+        <span className="visually-hidden" aria-live="polite">
+          {status}
+        </span>
       </div>
       {endpoint ? (
         <button
@@ -141,6 +295,47 @@ function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark
       >
         <CrosshairIcon />
       </button>
+
+      {open && (
+        <div className="place-menu">
+          {/* Clicking an option must not blur the input first, or the menu closes before the click lands. */}
+          <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="place-options" onMouseDown={(e) => e.preventDefault()}>
+            {suggestions.map((s, i) => (
+              <li
+                key={s.key}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className="place-option"
+                data-kind={s.kind}
+                onClick={() => choose(s)}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span className="place-option-icon" aria-hidden="true">
+                  <PinIcon />
+                </span>
+                <span className="place-option-text">
+                  <span className="place-option-title">{s.title}</span>
+                  {s.detail && <span className="place-option-detail">{s.detail}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {typed.length >= MIN_QUERY && search.status !== "done" && (
+            <p className="place-menu-note" data-error={search.status === "error" || undefined}>
+              {search.status === "error" ? search.message : "Searching addresses…"}
+            </p>
+          )}
+          {search.status === "done" && typed.length >= MIN_QUERY && suggestions.length === 0 && (
+            <p className="place-menu-note">
+              {outside > 0
+                ? `“${typed}” is outside the area we cover. Try a place inside the dashed box on the map.`
+                : `No places in the area we cover match “${typed}”. Try another name, or pick a point on the map.`}
+            </p>
+          )}
+          {places.length > 0 && <p className="place-menu-credit">Addresses from Amazon Location Service</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -151,6 +346,7 @@ const NEAR_M = 400;
 /** A place name people recognise: the landmark, "Near <landmark>", or "Dropped pin". */
 export function endpointName(endpoint: Endpoint | null, landmarks: Landmark[]): string {
   if (!endpoint) return "Not set";
+  if (endpoint.name) return endpoint.name;
   const named = landmarks.find((l) => l.id === endpoint.landmarkId);
   if (named) return named.name;
   const near = landmarks
@@ -211,7 +407,9 @@ export default function TripControls(props: TripControlsProps) {
           picking={picking === "start"}
           onPick={props.onPick}
           onLandmark={props.onLandmark}
+          onPlace={props.onPlace}
           onRemove={props.onRemoveEndpoint}
+          bbox={props.bbox}
         />
         <EndpointField
           which="end"
@@ -220,7 +418,9 @@ export default function TripControls(props: TripControlsProps) {
           picking={picking === "end"}
           onPick={props.onPick}
           onLandmark={props.onLandmark}
+          onPlace={props.onPlace}
           onRemove={props.onRemoveEndpoint}
+          bbox={props.bbox}
         />
         <button
           type="button"

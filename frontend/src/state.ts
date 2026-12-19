@@ -16,6 +16,8 @@ export interface Endpoint {
   coord: LonLat;
   /** Landmark id when picked from the list; null for a point clicked on the map. */
   landmarkId: string | null;
+  /** The place's name when it came from search, e.g. "Hauz Khas Village". */
+  name?: string;
 }
 
 export type Which = "start" | "end";
