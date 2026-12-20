@@ -47,6 +47,8 @@ interface RouteComparisonProps {
   /** [lon, lat] of the pilot zone, for daylight on the time strip. */
   center: [number, number];
   mode: Mode;
+  /** School walk: when school starts (IST "HH:MM"), or null. The arrival plan opens on it. */
+  schoolStart: string | null;
   /** "India Gate to Lodhi Garden", for the shared message. */
   tripName: string;
   /** M1's station hold-out test, from /v1/context; null when not run. */
@@ -252,6 +254,22 @@ export default function RouteComparison(props: RouteComparisonProps) {
   const cleanest = cleanestMeanAt(data, slot);
   const indoorBand = cleanest !== null && cleanest >= POOR_PM25 ? pm25Band(cleanest) : null;
 
+  const school = !!props.schoolStart;
+  const planner =
+    Array.isArray(data.arrival_plans) && data.arrival_plans.length > 0 ? (
+      <ArrivalPlanner
+        key={compare.requestId}
+        data={data}
+        selectedSlot={slot}
+        selectedRouteId={selectedRouteId}
+        schoolStart={props.schoolStart}
+        onApply={(departureSlot, routeId) => {
+          props.onSlot(departureSlot);
+          props.onSelectRoute(routeId);
+        }}
+      />
+    ) : null;
+
   return (
     <section className="panel-section results results-ready" aria-labelledby="headline">
       <div className="decision" aria-live="polite">
@@ -265,6 +283,9 @@ export default function RouteComparison(props: RouteComparisonProps) {
           {allRough && <p className="decision-caution">Rough estimates: there are few air stations near these routes.</p>}
         </div>
       </div>
+
+      {/* A school walk's answer is getting there before school starts, so it comes first. */}
+      {school && planner}
 
       <RouteOptions
         data={data}
@@ -283,24 +304,14 @@ export default function RouteComparison(props: RouteComparisonProps) {
           changes={times.changes}
           bestSlot={times.bestSlot}
           center={props.center}
-          advice={best && adviceText ? { text: adviceText, slot: best.slot } : null}
+          // The overall best time ignores when school starts, so a school walk doesn't suggest it.
+          advice={!school && best && adviceText ? { text: adviceText, slot: best.slot } : null}
           morning={morningLabel(data.options[0]!.departure_utc)}
           onSlot={props.onSlot}
         />
       )}
 
-      {Array.isArray(data.arrival_plans) && data.arrival_plans.length > 0 && (
-        <ArrivalPlanner
-          key={compare.requestId}
-          data={data}
-          selectedSlot={slot}
-          selectedRouteId={selectedRouteId}
-          onApply={(departureSlot, routeId) => {
-            props.onSlot(departureSlot);
-            props.onSelectRoute(routeId);
-          }}
-        />
-      )}
+      {!school && planner}
 
       <TripActions
         coords={data.routes.find((r) => r.route_id === stripRouteId)?.geometry.coordinates ?? []}

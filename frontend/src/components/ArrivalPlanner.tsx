@@ -2,6 +2,9 @@
  * "Need to arrive by a set time?": folded away under the answer. Pick a
  * deadline and it names the departure and route, among everything that gets
  * there in time, with the least smog (M2's arrival plans from /v1/compare).
+ *
+ * School walk: opens on its own, already set to when school starts, and
+ * speaks of the school instead of a deadline.
  */
 import { useState } from "react";
 import type { CompareResponse } from "../api/types";
@@ -13,6 +16,25 @@ interface Props {
   selectedSlot: number;
   selectedRouteId: string | null;
   onApply: (slot: number, routeId: string) => void;
+  /** School walk: when school starts, IST "HH:MM". Null or absent for an ordinary trip. */
+  schoolStart?: string | null;
+}
+
+/**
+ * A school walk's plan: the arrival deadline at the start of school
+ * (IST "HH:MM") on the compared morning, with the slot and route it recommends.
+ * Null when there is no such deadline or no usable recommendation.
+ */
+export function schoolPlan(data: CompareResponse, schoolStart: string): { deadline: string; slot: number; routeId: string } | null {
+  const firstDeparture = data.options[0]?.departure_utc ?? "";
+  const plan = (data.arrival_plans ?? []).find(
+    (p) => formatTimeIST(p.arrival_deadline_utc) === schoolStart && formatDateIST(p.arrival_deadline_utc) === formatDateIST(firstDeparture),
+  );
+  if (!plan) return null;
+  const choice = plan.recommended;
+  const slot = choice ? data.options.findIndex((o) => Date.parse(o.departure_utc) === Date.parse(choice.departure_utc)) : -1;
+  const usable = choice && slot >= 0 && data.routes.some((r) => r.route_id === choice.route_id);
+  return { deadline: plan.arrival_deadline_utc, slot: usable ? slot : -1, routeId: usable ? choice.route_id : "" };
 }
 
 function localTimeLabel(timestamp: string, firstDeparture: string): string {
@@ -20,11 +42,13 @@ function localTimeLabel(timestamp: string, firstDeparture: string): string {
   return formatDateIST(timestamp) === formatDateIST(firstDeparture) ? time : `${formatDateIST(timestamp)}, ${time}`;
 }
 
-export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, onApply }: Props) {
+export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, onApply, schoolStart = null }: Props) {
   const plans = data.arrival_plans ?? [];
   const firstDeparture = data.options[0]?.departure_utc ?? "";
+  // A school walk starts on the deadline matching the start of school, on the compared morning.
   const [deadline, setDeadline] = useState(
-    plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)?.arrival_deadline_utc ??
+    (schoolStart ? schoolPlan(data, schoolStart)?.deadline : undefined) ??
+      plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)?.arrival_deadline_utc ??
       plans.find((plan) => plan.recommended)?.arrival_deadline_utc ?? plans[0]?.arrival_deadline_utc ?? "",
   );
   const plan = plans.find((item) => item.arrival_deadline_utc === deadline);
@@ -36,6 +60,9 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
   const usable = choice && slot >= 0 && data.routes.some((route) => route.route_id === choice.route_id);
   const selected = usable && slot === selectedSlot && choice.route_id === selectedRouteId;
   const by = localTimeLabel(plan.arrival_deadline_utc, firstDeparture);
+  const school = !!schoolStart;
+  /** "there" on an ordinary trip, "to school" on a school walk. */
+  const toPlace = school ? "to school" : "there";
 
   let routeName = "the route";
   if (usable && data.routes.length > 1) {
@@ -57,11 +84,11 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
   }
 
   return (
-    <details className="arrive-by">
-      <summary>Need to arrive by a set time?</summary>
+    <details className="arrive-by" open={school || undefined} data-school={school || undefined}>
+      <summary>{school ? "Getting to school on time" : "Need to arrive by a set time?"}</summary>
       <div className="arrive-by-body">
         <label className="arrive-by-control" htmlFor="arrival-deadline">
-          Arrive by
+          {school ? "School starts at" : "Arrive by"}
           <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
             {plans.map((item) => (
               <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
@@ -74,13 +101,14 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
           {usable ? (
             <>
               <p className="arrive-by-answer">
-                <strong>Leave at {formatTimeIST(choice.departure_utc)}</strong> on {routeName}. You'd arrive about{" "}
-                {localTimeLabel(choice.arrival_utc, firstDeparture)}.
+                <strong>Leave at {formatTimeIST(choice.departure_utc)}</strong> on {routeName}. You'd {school ? "reach school" : "arrive"} about{" "}
+                {localTimeLabel(choice.arrival_utc, firstDeparture)}
+                {school ? `, before school starts at ${by}.` : "."}
               </p>
               <p className="arrive-by-why">
                 {plan.scored_feasible_count > 1
-                  ? `Of every route and start time that gets you there by ${by}, this one means breathing the least smog.`
-                  : `It's the only way we could check that gets you there by ${by}.`}
+                  ? `Of every route and start time that gets you ${toPlace} by ${by}, this one means breathing the least smog.`
+                  : `It's the only way we could check that gets you ${toPlace} by ${by}.`}
                 {comparison && ` ${comparison}`}
               </p>
               {(score?.quality === "limited" || plan.scored_feasible_count < plan.feasible_count) && (
@@ -96,8 +124,8 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
           ) : (
             <p className="arrive-by-why">
               {plan.reason === "no_feasible_departure"
-                ? `None of these start times gets you there by ${by}. Choose a later time.`
-                : `There's no usable pollution estimate for the routes that get you there by ${by}.`}
+                ? `None of these start times gets you ${toPlace} by ${by}. Choose a later time.`
+                : `There's no usable pollution estimate for the routes that get you ${toPlace} by ${by}.`}
             </p>
           )}
         </div>

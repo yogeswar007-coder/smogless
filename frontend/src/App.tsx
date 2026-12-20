@@ -8,12 +8,13 @@ import { ApiError, compare, getContext, nearbyPlaces, reversePlace, usingFixture
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
-import { dayLabel, nextHalfHour, pickTripDate } from "./lib/tripDate";
+import { dayLabel, nextHalfHour, pickTripDate, schoolWindowStart } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
 import { BUNDLED_DEMO_LINK, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
-import TripControls, { endpointName } from "./components/TripControls";
+import TripControls, { SCHOOL_TIMES, endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
+import { schoolPlan } from "./components/ArrivalPlanner";
 import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/IndoorPlaces";
 import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt } from "./lib/compare";
@@ -93,6 +94,8 @@ const DATA_MODE: DataMode =
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [windowStart, setWindowStart] = useState(() => new URLSearchParams(window.location.search).get("window") ?? "");
+  /** School walk: when school starts (IST "HH:MM"), or null for an ordinary trip. */
+  const [school, setSchool] = useState<string | null>(LINK.school && SCHOOL_TIMES.includes(LINK.school) ? LINK.school : null);
   const [snow, setSnow] = useSnowSetting();
   const [theme, setTheme] = useTheme();
   /** False until the shared link has been applied, so we don't overwrite it first. */
@@ -402,6 +405,25 @@ export default function App() {
     runCompare(start.coord, end.coord, demoTrip.mode);
   };
 
+  /**
+   * Turning School walk on picks Walk and, on live data, a 06:30 start, so the
+   * compared times lead up to the start of school. Changing the time only changes
+   * which deadline the results open on.
+   */
+  const changeSchool = (start: string | null) => {
+    const turningOn = start !== null && school === null;
+    setSchool(start);
+    if (!turningOn) return;
+    if (state.mode !== "walk" && context?.modes.some((m) => m.mode === "walk" && m.available)) {
+      cancelInFlight();
+      dispatch({ type: "mode_set", mode: "walk" });
+    }
+    if (live) {
+      const morning = schoolWindowStart(earliest, latest, activeWindow.slice(0, 10));
+      if (morning) setWindowStart(morning);
+    }
+  };
+
   const compareCurrent = () => {
     if (state.start && state.end) runCompare(state.start.coord, state.end.coord, state.mode);
   };
@@ -445,13 +467,23 @@ export default function App() {
     if (slot >= 0) dispatch({ type: "slot_set", slot });
   }, [results]);
 
+  // A school walk opens on its plan: the time and route that get there before school starts with the least smog.
+  useEffect(() => {
+    if (!results || !school) return;
+    const plan = schoolPlan(results, school);
+    if (!plan || plan.slot < 0) return;
+    dispatch({ type: "slot_set", slot: plan.slot });
+    dispatch({ type: "route_selected", routeId: plan.routeId });
+    // Only when new results arrive: after that, the person's own picks stand.
+  }, [results]);
+
   // Keep the address bar in step with the trip, without adding history entries.
   const selectedAt = results?.options[state.slot] ? formatTimeIST(results.options[state.slot]!.departure_utc) : null;
   useEffect(() => {
     if (!linkApplied.current) return;
-    const search = tripLinkSearch(window.location.search, { start: state.start, end: state.end, mode: state.mode, at: selectedAt });
+    const search = tripLinkSearch(window.location.search, { start: state.start, end: state.end, mode: state.mode, at: selectedAt, school });
     if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}`);
-  }, [state.start, state.end, state.mode, selectedAt]);
+  }, [state.start, state.end, state.mode, selectedAt, school]);
 
   // --- Render ----------------------------------------------------------------
 
@@ -466,6 +498,7 @@ export default function App() {
       canUseDemo={!!demoTrip && !onDemoTrip}
       canUseBundledDemo={!usingFixtures}
       mode={state.mode}
+      schoolStart={school}
       tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
       validation={context.validation}
       center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
@@ -565,6 +598,8 @@ export default function App() {
                 cancelInFlight();
                 dispatch({ type: "mode_set", mode });
               }}
+              school={school}
+              onSchool={changeSchool}
               onCompare={compareCurrent}
               when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
               whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}

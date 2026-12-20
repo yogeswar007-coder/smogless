@@ -107,3 +107,21 @@ export function windowChoices(earliest: number, latest: number | null, now: Date
 export function nextHalfHour(ms: number): number {
   return Math.ceil(ms / HALF_HOUR_MS) * HALF_HOUR_MS;
 }
+
+// ---------------------------------------------------------------------------
+// School walks
+// ---------------------------------------------------------------------------
+
+/** School walks compare start times from 06:30, so the start of school (07:30 to 08:30) falls well inside the window. */
+export const SCHOOL_FIRST_DEPARTURE = "06:30";
+
+/**
+ * The "YYYY-MM-DDTHH:MM" to start a school walk's comparison: 06:30 IST on the
+ * preferred day if the forecast allows it, else the first morning that does.
+ * Null if no 06:30 start is available.
+ */
+export function schoolWindowStart(earliest: number, latest: number | null, preferDate: string, now: Date = new Date()): string | null {
+  const mornings = windowChoices(earliest, latest, now).filter((d) => d.times.includes(SCHOOL_FIRST_DEPARTURE));
+  const day = mornings.find((d) => d.date === preferDate) ?? mornings[0];
+  return day ? `${day.date}T${SCHOOL_FIRST_DEPARTURE}` : null;
+}
