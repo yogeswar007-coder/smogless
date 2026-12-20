@@ -32,6 +32,10 @@ interface TimeStripProps {
   morning: string;
   /** Per slot, 0–1: how high the haze reaches (this route's smog, relative across the morning); null = unknown. */
   haze?: (number | null)[];
+  /** Optional subset of slot indices to show (e.g. only pre-bell departures on a school walk). */
+  visibleSlots?: number[];
+  /** School walk: IST "HH:MM" bell time, used in the strip heading ("When to leave before 08:00"). */
+  beforeBell?: string | null;
   onSlot: (slot: number) => void;
 }
 
@@ -75,26 +79,29 @@ export default function TimeStrip({
   advice,
   morning,
   haze,
+  visibleSlots,
+  beforeBell = null,
   onSlot,
 }: TimeStripProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const times = data.options.map((o) => new Date(o.departure_utc));
+  const indices = visibleSlots ?? data.options.map((_, i) => i);
+  const times = indices.map((i) => new Date(data.options[i]!.departure_utc));
   const sunrise = sunrisePosition(times, center);
 
-  function move(event: KeyboardEvent, from: number) {
+  function move(event: KeyboardEvent, pos: number) {
     const keys: Record<string, number> = {
-      ArrowRight: from + 1,
-      ArrowDown: from + 1,
-      ArrowLeft: from - 1,
-      ArrowUp: from - 1,
+      ArrowRight: pos + 1,
+      ArrowDown: pos + 1,
+      ArrowLeft: pos - 1,
+      ArrowUp: pos - 1,
       Home: 0,
-      End: times.length - 1,
+      End: indices.length - 1,
     };
     const next = keys[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    const clamped = Math.min(times.length - 1, Math.max(0, next));
-    onSlot(clamped);
+    const clamped = Math.min(indices.length - 1, Math.max(0, next));
+    onSlot(indices[clamped]!);
     buttons.current[clamped]?.focus();
   }
 
@@ -103,8 +110,11 @@ export default function TimeStrip({
       <div className="time-strip-head">
         <div>
           <h3 id="time-strip-label" className="time-strip-title">
-            When to leave {morning === "today" || morning === "tomorrow" ? morning : `on ${morning}`}
-            {times.length > 0 &&
+            {beforeBell
+              ? `When to leave before ${beforeBell}`
+              : `When to leave ${morning === "today" || morning === "tomorrow" ? morning : `on ${morning}`}`}
+            {!beforeBell &&
+              times.length > 0 &&
               formatDateIST(times[0]!.toISOString()) !== formatDateIST(times[times.length - 1]!.toISOString()) &&
               ` through ${formatDateIST(times[times.length - 1]!.toISOString())}`}
           </h3>
@@ -127,9 +137,10 @@ export default function TimeStrip({
           role="radiogroup"
           aria-labelledby="time-strip-label"
           className="time-strip-cells"
-          style={{ gridTemplateColumns: `repeat(${times.length}, minmax(0, 1fr))` }}
+          style={{ gridTemplateColumns: `repeat(${indices.length}, minmax(0, 1fr))` }}
         >
-          {times.map((t, i) => {
+          {indices.map((i, pos) => {
+            const t = times[pos]!;
             const change = changes[i] ?? null;
             const selected = i === slot;
             const best = i === bestSlot;
@@ -138,19 +149,19 @@ export default function TimeStrip({
               <button
                 key={t.toISOString()}
                 ref={(el) => {
-                  buttons.current[i] = el;
+                  buttons.current[pos] = el;
                 }}
                 type="button"
                 role="radio"
                 aria-checked={selected}
                 aria-label={`${formatTimeIST(t.toISOString())}, ${changeLabel(change, selected, best)}${light === "night" ? ", still dark" : ""}`}
-                tabIndex={selected ? 0 : -1}
+                tabIndex={selected || (!indices.includes(slot) && pos === 0) ? 0 : -1}
                 className="time-cell"
                 data-light={light}
                 data-best={best || undefined}
                 data-less={(!selected && change !== null && Math.round(change) < 0) || undefined}
                 onClick={() => onSlot(i)}
-                onKeyDown={(e) => move(e, i)}
+                onKeyDown={(e) => move(e, pos)}
               >
                 {haze?.[i] != null && (
                   <span

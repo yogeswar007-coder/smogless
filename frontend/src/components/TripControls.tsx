@@ -15,7 +15,8 @@ import { LOOP_DISTANCES_M, MYSTERY_DISTANCES_M } from "../config/pilot";
 import { formatTargetKm } from "../lib/compare";
 import { haversineM, insideBBox, type BBox } from "../lib/geo";
 import { distinctPlaces, matchingLandmarks, placeLabel } from "../lib/places";
-import { windowChoices } from "../lib/tripDate";
+import { SCHOOL_EARLIEST_TIME, SCHOOL_TIMES, windowChoices } from "../lib/tripDate";
+export { SCHOOL_TIMES };
 
 interface TripControlsProps {
   landmarks: Landmark[];
@@ -62,8 +63,6 @@ interface TripControlsProps {
   onCompare: () => void;
 }
 
-/** When school can start, every 15 minutes: the arrival plans cover each of these. */
-export const SCHOOL_TIMES = ["07:30", "07:45", "08:00", "08:15", "08:30"];
 const DEFAULT_SCHOOL_TIME = "08:00";
 
 /**
@@ -115,16 +114,23 @@ export interface WhenChoice {
 /**
  * Day and start time for the eight compared departures (every 30 minutes),
  * presented as a paired two-cell control matching the endpoints card above it.
+ * On a school run, only morning departures strictly before the bell are offered.
  */
-function WhenField({ when }: { when: WhenChoice }) {
-  const days = windowChoices(when.earliest, when.latest);
+function WhenField({ when, school }: { when: WhenChoice; school: string | null }) {
+  const allDays = windowChoices(when.earliest, when.latest);
+  const days = school
+    ? allDays
+        .map((d) => ({ ...d, times: d.times.filter((t) => t >= SCHOOL_EARLIEST_TIME && t < school) }))
+        .filter((d) => d.times.length > 0)
+    : allDays;
   const date = when.value.slice(0, 10);
   const time = when.value.slice(11, 16);
   const day = days.find((d) => d.date === date) ?? days[0];
   if (!day) return null;
-  // A start time from a shared link may be off the half hour: keep it choosable.
-  const times = day.date === date && !day.times.includes(time) ? [time, ...day.times].sort() : day.times;
-  const chosen = day.date === date ? time : times[0]!;
+  // A start time from a shared link may be off the half hour: keep it choosable unless past the school bell.
+  const canKeep = !school || (time >= SCHOOL_EARLIEST_TIME && time < school);
+  const times = day.date === date && canKeep && !day.times.includes(time) ? [time, ...day.times].sort() : day.times;
+  const chosen = day.date === date && times.includes(time) ? time : times[0]!;
   const pickDay = (next: string) => {
     const target = days.find((d) => d.date === next)!;
     when.onChange(`${next}T${target.times.includes(chosen) ? chosen : target.times[0]}`);
@@ -826,7 +832,7 @@ export default function TripControls(props: TripControlsProps) {
         )}
 
         {props.when ? (
-          <WhenField when={props.when} />
+          <WhenField when={props.when} school={isLoop ? null : props.school} />
         ) : (
           <p className="when-fixed">Comparing morning departures from 06:00 to 09:30.</p>
         )}

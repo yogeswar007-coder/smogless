@@ -32,7 +32,7 @@ import {
 } from "../lib/compare";
 import { formatDistance, formatTimeIST } from "../lib/format";
 import { BUNDLED_DEMO_LINK, googleMapsDirectionsUrl } from "../lib/tripLink";
-import { morningLabel } from "../lib/tripDate";
+import { morningLabel, schoolDeadlineUtc } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
 import ArrivalPlanner from "./ArrivalPlanner";
 import RouteOptions from "./RouteOptions";
@@ -61,6 +61,8 @@ interface RouteComparisonProps {
   mode: Mode;
   /** School walk: when school starts (IST "HH:MM"), or null. The arrival plan opens on it. */
   schoolStart: string | null;
+  /** Called when the user changes the school start time inside the verdict. */
+  onSchoolStart?: (time: string) => void;
   /** "India Gate to Lodhi Garden", for the shared message. */
   tripName: string;
   /** M1's station hold-out test, from /v1/context; null when not run. */
@@ -346,6 +348,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
         selectedSlot={slot}
         selectedRouteId={selectedRouteId}
         schoolStart={isLoop ? null : props.schoolStart}
+        onSchoolStart={props.onSchoolStart}
         layout={school ? "verdict" : "drawer"}
         onApply={(departureSlot, routeId) => {
           props.onSlot(departureSlot);
@@ -364,15 +367,47 @@ export default function RouteComparison(props: RouteComparisonProps) {
   const onDrawer = props.onDrawer ?? (() => {});
   const close = () => onDrawer(null);
 
+  // On a school walk, only show departures that can reach school before the bell (never post-bell times).
+  const firstDep = data.options[0]?.departure_utc;
+  const schoolDeadlineMs = school && firstDep ? schoolDeadlineUtc(firstDep, props.schoolStart!) : null;
+  const shortestS = data.routes.length > 0 ? Math.min(...data.routes.map((r) => r.duration_s)) : 0;
+  let visibleSlots: number[] | undefined;
+  if (schoolDeadlineMs !== null) {
+    const feasible = data.options
+      .map((o, i) => ({ i, depMs: Date.parse(o.departure_utc) }))
+      .filter(({ depMs }) => depMs + shortestS * 1000 <= schoolDeadlineMs)
+      .map(({ i }) => i);
+    const beforeBell = data.options
+      .map((o, i) => ({ i, depMs: Date.parse(o.departure_utc) }))
+      .filter(({ depMs }) => depMs < schoolDeadlineMs)
+      .map(({ i }) => i);
+    visibleSlots = feasible.length > 0 ? feasible : beforeBell;
+  }
+
   // Haze in each slot of the morning: this route's smog relative to its own
-  // cleanest and smokiest times, so the differences people choose between show.
+  // cleanest and smokiest visible times, so the differences people choose between show.
   const doses = doseSeries(data, stripRouteId);
-  const known = doses.filter((d): d is number => d !== null);
+  const activeIndices = visibleSlots ?? doses.map((_, i) => i);
+  const known = activeIndices.map((i) => doses[i]).filter((d): d is number => d !== null && d !== undefined);
   const lo = Math.min(...known);
   const hi = Math.max(...known);
   const haze = doses.map((d) =>
     d === null || known.length < 2 ? null : hi === lo ? 0.5 : 0.22 + (0.6 * (d - lo)) / (hi - lo),
   );
+
+  // On a school walk, mark "Best" strictly among the visible pre-bell slots.
+  let stripBestSlot = times.bestSlot;
+  if (visibleSlots) {
+    let bestDose = Number.POSITIVE_INFINITY;
+    stripBestSlot = null;
+    for (const i of visibleSlots) {
+      const d = doses[i];
+      if (d !== null && d !== undefined && d < bestDose) {
+        bestDose = d;
+        stripBestSlot = i;
+      }
+    }
+  }
 
   // 0 at this route's cleanest time, 1 at its smokiest.
   const selectedHaze = haze[slot] == null ? null : (haze[slot]! - 0.22) / 0.6;
@@ -443,18 +478,20 @@ export default function RouteComparison(props: RouteComparisonProps) {
 
       {inSlot(
         props.stripSlot,
-        // With no estimates at any time there is nothing to choose between.
-        times.bestSlot !== null && (
+        // With no estimates at any time (or no pre-bell departures on a school walk) there is nothing to choose between.
+        stripBestSlot !== null && (!visibleSlots || visibleSlots.length > 0) && (
           <TimeStrip
             data={data}
             slot={slot}
             changes={times.changes}
-            bestSlot={times.bestSlot}
+            bestSlot={stripBestSlot}
             center={props.center}
             // The overall best time ignores when school starts, so a school walk doesn't suggest it.
             advice={!school && best && adviceText ? { text: adviceText, slot: best.slot } : null}
             morning={morningLabel(data.options[0]!.departure_utc)}
             haze={haze}
+            visibleSlots={visibleSlots}
+            beforeBell={school ? props.schoolStart : null}
             onSlot={props.onSlot}
           />
         ),

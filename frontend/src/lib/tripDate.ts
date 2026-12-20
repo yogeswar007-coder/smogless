@@ -112,8 +112,19 @@ export function nextHalfHour(ms: number): number {
 // School walks
 // ---------------------------------------------------------------------------
 
+/** When school can start, every 15 minutes: the arrival plans cover each of these. */
+export const SCHOOL_TIMES = ["07:30", "07:45", "08:00", "08:15", "08:30"];
+
+/** Earliest morning departure offered for a school run (IST "HH:MM"). */
+export const SCHOOL_EARLIEST_TIME = "05:00";
+
 /** School walks compare start times from 06:30, so the start of school (07:30 to 08:30) falls well inside the window. */
 export const SCHOOL_FIRST_DEPARTURE = "06:30";
+
+/** UTC timestamp (ms) of the school bell (IST "HH:MM") on the same IST date as `referenceUtc`. */
+export function schoolDeadlineUtc(referenceUtc: string, schoolStart: string): number {
+  return Date.parse(`${isoDateIST(referenceUtc)}T${schoolStart}:00+05:30`);
+}
 
 /**
  * The "YYYY-MM-DDTHH:MM" to start a school walk's comparison: 06:30 IST on the

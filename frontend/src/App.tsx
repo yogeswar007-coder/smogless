@@ -8,7 +8,7 @@ import { ApiError, compare, getContext, nearbyPlaces, reversePlace, usingFixture
 import { initialState, isLoopTrip, reducer, type ContextState, type Endpoint, type UiTripType, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
-import { dayLabel, nextHalfHour, pickTripDate, schoolWindowStart } from "./lib/tripDate";
+import { SCHOOL_EARLIEST_TIME, dayLabel, nextHalfHour, pickTripDate, schoolWindowStart } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
 import { BUNDLED_DEMO_LINK, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
@@ -186,8 +186,20 @@ export default function App() {
     inFlight.current = controller;
     const requestId = ++requestCounter.current;
     dispatch({ type: "compare_started", requestId, optimizeDeparture });
+    // On a school walk, never send a live window that begins at or after the school bell.
+    let compareWindow = activeWindow;
+    if (context.data_mode === "live" && school && !isLoopTrip(tripType)) {
+      const hhmm = compareWindow.slice(11, 16);
+      if (hhmm < SCHOOL_EARLIEST_TIME || hhmm >= school) {
+        const snapped = schoolWindowStart(earliest, latest, compareWindow.slice(0, 10));
+        if (snapped) {
+          compareWindow = snapped;
+          setWindowStart(snapped);
+        }
+      }
+    }
     // Live data: the next morning that's wholly ahead of the latest reading and inside the forecast.
-    const trip = context.data_mode === "live" ? { date: activeWindow.slice(0, 10) } : pickTripDate(context);
+    const trip = context.data_mode === "live" ? { date: compareWindow.slice(0, 10) } : pickTripDate(context);
     if ("problem" in trip) {
       dispatch({ type: "compare_failed", requestId, error: new ApiError("no_snapshot", trip.problem) });
       return;
@@ -195,15 +207,15 @@ export default function App() {
     const replay = context.data_mode === "recorded" && context.replay ? { replay_id: context.replay.replay_id } : {};
     // M3's test scenarios only exist for synthetic data on the real API.
     const scenario = !usingFixtures && context.data_mode === "synthetic" && LINK.scenario ? { scenario: LINK.scenario } : {};
-    const windowParams = context.data_mode === "live" ? { start_time_local: activeWindow.slice(11, 16) } : {};
+    const windowParams = context.data_mode === "live" ? { start_time_local: compareWindow.slice(11, 16) } : {};
     if (context.data_mode === "live") {
-      const selected = Date.parse(`${activeWindow}+05:30`);
+      const selected = Date.parse(`${compareWindow}+05:30`);
       if (!Number.isFinite(selected) || selected < earliest || (latest !== null && selected > latest)) {
         dispatch({ type: "compare_failed", requestId, error: new ApiError("unsupported", "Choose a departure window within the available forecast.") });
         return;
       }
       const params = new URLSearchParams(window.location.search);
-      params.set("window", activeWindow);
+      params.set("window", compareWindow);
       window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
     }
     const tripPayload = isLoopTrip(tripType)
@@ -485,14 +497,17 @@ export default function App() {
   const changeSchool = (start: string | null) => {
     const turningOn = start !== null && school === null;
     setSchool(start);
-    if (!turningOn) return;
-    if (state.mode !== "walk" && context?.modes.some((m) => m.mode === "walk" && m.available)) {
+    if (start === null) return;
+    if (turningOn && state.mode !== "walk" && context?.modes.some((m) => m.mode === "walk" && m.available)) {
       cancelInFlight();
       dispatch({ type: "mode_set", mode: "walk" });
     }
     if (live) {
-      const morning = schoolWindowStart(earliest, latest, activeWindow.slice(0, 10));
-      if (morning) setWindowStart(morning);
+      const hhmm = activeWindow.slice(11, 16);
+      if (turningOn || hhmm < SCHOOL_EARLIEST_TIME || hhmm >= start) {
+        const morning = schoolWindowStart(earliest, latest, activeWindow.slice(0, 10));
+        if (morning) setWindowStart(morning);
+      }
     }
   };
 
@@ -620,6 +635,7 @@ export default function App() {
       onShuffleMystery={() => discoverMystery()}
       mode={state.mode}
       schoolStart={isLoop ? null : school}
+      onSchoolStart={(time) => changeSchool(time)}
       tripName={
         isMystery
           ? `${endpointName(state.start, context.landmarks)} ${formatTargetKm(state.targetDistanceM)} mystery run`
@@ -769,6 +785,7 @@ export default function App() {
               data={results}
               slot={state.slot}
               selectedRouteId={state.selectedRouteId}
+              schoolStart={isLoop ? null : school}
               canPlay={!usingFixtures}
               canMystery={context.data_mode === "live" && !usingFixtures && state.compare.status !== "loading"}
               onMystery={(distance) => {

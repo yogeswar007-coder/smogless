@@ -3,6 +3,7 @@ import type { CompareResponse, ContextResponse, RouteScore } from "../api/types"
 import { formatDateIST, formatTimeIST } from "../lib/format";
 import { formatDose, formatSitting, sittingMinutes } from "../lib/exposure";
 import { formatMinutes } from "../lib/compare";
+import { schoolDeadlineUtc } from "../lib/tripDate";
 import AirBriefing from "./AirBriefing";
 import "./RunningCompanion.css";
 
@@ -30,11 +31,23 @@ const QUESTIONS: { id: Question; title: string }[] = [
 
 interface Choice { slot: number; score: RouteScore; duration: number }
 
-export function companionChoices(data: CompareResponse, selectedSlot: number, selectedRouteId: string | null) {
+export function companionChoices(
+  data: CompareResponse,
+  selectedSlot: number,
+  selectedRouteId: string | null,
+  schoolStart: string | null = null,
+) {
+  const firstDep = data.options[0]?.departure_utc;
+  const schoolDeadlineMs = schoolStart && firstDep ? schoolDeadlineUtc(firstDep, schoolStart) : null;
   const choices: Choice[] = data.options.flatMap((option, slot) => option.scores.flatMap((score) => {
     const route = data.routes.find((r) => r.route_id === score.route_id);
-    return route && score.dose_ug != null && Number.isFinite(score.dose_ug) && score.dose_ug >= 0 && score.quality !== "unavailable"
-      ? [{ slot, score, duration: route.duration_s }] : [];
+    if (!route || score.dose_ug == null || !Number.isFinite(score.dose_ug) || score.dose_ug < 0 || score.quality === "unavailable") {
+      return [];
+    }
+    if (schoolDeadlineMs !== null && Date.parse(option.departure_utc) + route.duration_s * 1000 > schoolDeadlineMs) {
+      return [];
+    }
+    return [{ slot, score, duration: route.duration_s }];
   }));
   const ordered = [...choices].sort((a, b) => a.score.dose_ug! - b.score.dose_ug! || a.duration - b.duration || b.slot - a.slot || a.score.route_id.localeCompare(b.score.route_id));
   const current = choices.find((c) => c.slot === selectedSlot && c.score.route_id === selectedRouteId) ?? null;
@@ -51,6 +64,7 @@ interface Props {
   data: CompareResponse | null;
   slot: number;
   selectedRouteId: string | null;
+  schoolStart?: string | null;
   canPlay: boolean;
   canMystery: boolean;
   onMystery: (distanceM: number) => void;
@@ -63,7 +77,7 @@ export default function RunningCompanion(props: Props) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState<Question>("plan");
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const choices = data ? companionChoices(data, slot, selectedRouteId) : null;
+  const choices = data ? companionChoices(data, slot, selectedRouteId, props.schoolStart ?? null) : null;
   const choice = question === "best" ? choices?.best : question === "later" ? choices?.later : choices?.current;
   const departure = choice && data ? data.options[choice.slot]?.departure_utc : null;
   const arrival = departure && choice ? new Date(Date.parse(departure) + choice.duration * 1000).toISOString() : null;

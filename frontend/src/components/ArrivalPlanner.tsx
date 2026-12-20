@@ -6,10 +6,11 @@
  * School walk: opens on its own, already set to when school starts, and
  * speaks of the school instead of a deadline.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CompareResponse } from "../api/types";
 import { routeRole } from "../lib/compare";
 import { formatDateIST, formatTimeIST } from "../lib/format";
+import { SCHOOL_TIMES } from "../lib/tripDate";
 
 interface Props {
   data: CompareResponse;
@@ -18,6 +19,8 @@ interface Props {
   onApply: (slot: number, routeId: string) => void;
   /** School walk: when school starts, IST "HH:MM". Null or absent for an ordinary trip. */
   schoolStart?: string | null;
+  /** Called when the user changes the school start time inside the verdict. */
+  onSchoolStart?: (time: string) => void;
   /**
    * fold: a disclosure of its own (default). drawer: just the plan, for a
    * drawer with its own title. verdict: the plan as the answer itself, for a
@@ -61,20 +64,41 @@ export default function ArrivalPlanner({
   selectedRouteId,
   onApply,
   schoolStart = null,
+  onSchoolStart,
   layout = "fold",
 }: Props) {
   const plans = data.arrival_plans ?? [];
   const firstDeparture = data.options[0]?.departure_utc ?? "";
+  const school = !!schoolStart;
+  // On a school walk, only offer school bell times on the compared morning — never 10:30 or 11:00.
+  const schoolPlans = school
+    ? plans.filter(
+        (item) =>
+          formatDateIST(item.arrival_deadline_utc) === formatDateIST(firstDeparture) &&
+          SCHOOL_TIMES.includes(formatTimeIST(item.arrival_deadline_utc)),
+      )
+    : [];
+  const selectablePlans = school && schoolPlans.length > 0 ? schoolPlans : plans;
+
   // A school walk starts on the deadline matching the start of school, on the compared morning.
   const [deadline, setDeadline] = useState(
     (schoolStart ? schoolPlan(data, schoolStart)?.deadline : undefined) ??
-      plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)
-        ?.arrival_deadline_utc ??
-      plans.find((plan) => plan.recommended)?.arrival_deadline_utc ??
-      plans[0]?.arrival_deadline_utc ??
+      (school
+        ? selectablePlans[0]?.arrival_deadline_utc
+        : plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)
+            ?.arrival_deadline_utc) ??
+      selectablePlans.find((plan) => plan.recommended)?.arrival_deadline_utc ??
+      selectablePlans[0]?.arrival_deadline_utc ??
       "",
   );
-  const plan = plans.find((item) => item.arrival_deadline_utc === deadline);
+
+  useEffect(() => {
+    if (!schoolStart) return;
+    const match = schoolPlan(data, schoolStart)?.deadline;
+    if (match) setDeadline(match);
+  }, [data, schoolStart]);
+
+  const plan = selectablePlans.find((item) => item.arrival_deadline_utc === deadline) ?? selectablePlans[0];
   if (!plan) return null;
 
   const choice = plan.recommended;
@@ -85,7 +109,6 @@ export default function ArrivalPlanner({
   const usable = choice && slot >= 0 && data.routes.some((route) => route.route_id === choice.route_id);
   const selected = usable && slot === selectedSlot && choice.route_id === selectedRouteId;
   const by = localTimeLabel(plan.arrival_deadline_utc, firstDeparture);
-  const school = !!schoolStart;
   /** "there" on an ordinary trip, "to school" on a school walk. */
   const toPlace = school ? "to school" : "there";
 
@@ -113,11 +136,20 @@ export default function ArrivalPlanner({
     }
   }
 
+  const handleDeadlineChange = (nextDeadline: string) => {
+    setDeadline(nextDeadline);
+    if (!school) return;
+    const nextTime = formatTimeIST(nextDeadline);
+    onSchoolStart?.(nextTime);
+    const nextPlan = schoolPlan(data, nextTime);
+    if (nextPlan && nextPlan.slot >= 0) onApply(nextPlan.slot, nextPlan.routeId);
+  };
+
   const control = (
     <label className="arrive-by-control" htmlFor="arrival-deadline">
       {school ? "School starts at" : "Arrive by"}
-      <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
-        {plans.map((item) => (
+      <select id="arrival-deadline" value={plan.arrival_deadline_utc} onChange={(event) => handleDeadlineChange(event.target.value)}>
+        {selectablePlans.map((item) => (
           <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
             {localTimeLabel(item.arrival_deadline_utc, firstDeparture)}
           </option>
