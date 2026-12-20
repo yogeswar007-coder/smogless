@@ -28,6 +28,7 @@ import { formatTimeIST } from "../lib/format";
 import { googleMapsDirectionsUrl } from "../lib/tripLink";
 import { morningLabel } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
+import ArrivalPlanner from "./ArrivalPlanner";
 import RouteOptions from "./RouteOptions";
 import { SnowmanBuilding } from "./Winter";
 import TimeStrip from "./TimeStrip";
@@ -245,6 +246,19 @@ export default function RouteComparison(props: RouteComparisonProps) {
           advice={best && adviceText ? { text: adviceText, slot: best.slot } : null}
           morning={morningLabel(data.options[0]!.departure_utc)}
           onSlot={props.onSlot}
+        />
+      )}
+
+      {Array.isArray(data.arrival_plans) && data.arrival_plans.length > 0 && (
+        <ArrivalPlanner
+          key={compare.requestId}
+          data={data}
+          selectedSlot={slot}
+          selectedRouteId={selectedRouteId}
+          onApply={(departureSlot, routeId) => {
+            props.onSlot(departureSlot);
+            props.onSelectRoute(routeId);
+          }}
         />
       )}
 

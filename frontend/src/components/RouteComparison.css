@@ -28,6 +28,57 @@
   color: var(--caution);
 }
 
+.arrival-planner {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.arrival-planner-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.arrival-planner-control label {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.arrival-planner-control label span,
+.arrival-planner-detail {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.arrival-planner-control select {
+  min-height: 44px;
+  max-width: 65%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.arrival-planner-result {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.arrival-planner-title {
+  color: var(--lower-dose-ink);
+  font-size: var(--text-lg);
+  font-weight: 750;
+}
+
 /* ---------- Loading: the shape of what's coming, no spinner ---------- */
 
 .results-loading {

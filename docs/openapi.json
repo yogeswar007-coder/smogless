@@ -201,7 +201,8 @@
         "mode":{"type":"string","enum":["run","walk","cycle"]},
         "data_mode":{"$ref":"#/components/schemas/DataMode","default":"live"},
         "replay_id":{"$ref":"#/components/schemas/ReplayId"},
-        "scenario":{"type":"string","description":"Synthetic requests only","enum":["standard","single","partial","unavailable","no_routes","quota"]}
+        "scenario":{"type":"string","description":"Synthetic requests only","enum":["standard","single","partial","unavailable","no_routes","quota"]},
+        "include_arrival_plans":{"type":"boolean","default":false,"description":"Include 15-minute arrival-deadline recommendations computed from the same routes and departure scores."}
       },"allOf":[
         {"if":{"required":["data_mode"],"properties":{"data_mode":{"const":"recorded"}}},"then":{"required":["replay_id"]},"else":{"not":{"required":["replay_id"]}}},
         {"if":{"required":["scenario"]},"then":{"required":["data_mode"],"properties":{"data_mode":{"const":"synthetic"}}}}
@@ -241,9 +242,19 @@
         "reduction_pct":{"type":["number","null"],"description":"Relative to the fastest route, only with two usable scores and a positive baseline"},
         "incomplete":{"type":"boolean","description":"At least one route has no estimate"}
       }},
+      "ArrivalChoice":{"type":"object","required":["route_id","departure_utc","arrival_utc","duration_s","dose_ug","slack_s"],"properties":{
+        "route_id":{"type":"string"},"departure_utc":{"type":"string","format":"date-time"},"arrival_utc":{"type":"string","format":"date-time"},
+        "duration_s":{"type":"number","exclusiveMinimum":0},"dose_ug":{"type":"number","minimum":0},"slack_s":{"type":"number","minimum":0}
+      }},
+      "ArrivalPlan":{"type":"object","required":["arrival_deadline_utc","feasible_count","scored_feasible_count","recommended","latest_feasible","reduction_vs_latest_pct","similar_to_latest","reason"],"properties":{
+        "arrival_deadline_utc":{"type":"string","format":"date-time"},"feasible_count":{"type":"integer","minimum":0},"scored_feasible_count":{"type":"integer","minimum":0},
+        "recommended":{"anyOf":[{"$ref":"#/components/schemas/ArrivalChoice"},{"type":"null"}]},"latest_feasible":{"anyOf":[{"$ref":"#/components/schemas/ArrivalChoice"},{"type":"null"}]},
+        "reduction_vs_latest_pct":{"type":["number","null"],"minimum":0},"similar_to_latest":{"type":"boolean"},"reason":{"enum":[null,"no_feasible_scores","no_feasible_departure"]}
+      }},
       "Comparison":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["routes","route_provenance","options","assumptions"],"properties":{
         "routes":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Route"}},
         "route_provenance":{"type":"string"},"options":{"type":"array","minItems":8,"maxItems":8,"items":{"$ref":"#/components/schemas/Option"}},
+        "arrival_plans":{"type":"array","items":{"$ref":"#/components/schemas/ArrivalPlan"},"description":"Present when include_arrival_plans is true. Deadlines progress in 15-minute increments through the latest candidate arrival."},
         "assumptions":{"type":"object","properties":{"breathing_rate_l_min":{"type":"number"},"road_factors_version":{"type":"string"},"run_speed_km_h":{"type":"number","description":"Running pace consistent with the returned route distances and durations, when known."}}}
       }}]}
     }

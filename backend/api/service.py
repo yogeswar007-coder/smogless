@@ -299,6 +299,9 @@ def departures(first, routes, snapshot, mode, adapter):
 
 
 def compare(q, log):
+    include_arrival_plans = q.get("include_arrival_plans", False)
+    if type(include_arrival_plans) is not bool:
+        raise Problem(400, "arrival_plans", "include_arrival_plans must be a boolean.")
     start, end = [point(q.get(k), True) for k in ("start", "end")]
     mode = q.get("mode")
     if mode not in ("walk", "run", "cycle") or start == end:
@@ -330,8 +333,12 @@ def compare(q, log):
     options = departures(first, routes, s, mode, adapter)
     log["incomplete_slots"] = sum(o["incomplete"] for o in options)
     public = [{k: r[k] for k in ("route_id", "geometry", "distance_m", "duration_s")} for r in routes]
-    return dict(metadata(bundle), routes=public, route_provenance=source, options=options,
-                assumptions=assumptions_for(s, mode, routes))
+    result = dict(metadata(bundle), routes=public, route_provenance=source, options=options,
+                  assumptions=assumptions_for(s, mode, routes))
+    if include_arrival_plans:
+        from routing.rank import arrival_deadline_plans
+        result["arrival_plans"] = arrival_deadline_plans(public, options)
+    return result
 
 
 def assumptions_for(snapshot, mode, routes):

@@ -115,6 +115,8 @@ Use WGS84 [longitude, latitude]. Each segment needs midpoint, length_m, duration
 
 Member 1 should provide hourly UTC coverage through the latest arrival, normalized PM2.5, distinct station IDs, mode assumptions, and optional validation. A live fetch expires after two hours. For integration use `python3 backend/local.py ingest` with credentials in the process environment. See the [local integration notes](../BACKEND.md#local-data-integration) for file import.
 
+Member 2's arrival-deadline optimizer is exposed through the optional compare request field `include_arrival_plans` (boolean). When true, the server includes `arrival_plans`, calculated once from the same ranked departure options at 15-minute deadlines from the first departure through the latest candidate arrival rounded up. Each entry specifies feasibility counts, a recommended route/departure/arrival/dose, the latest scored feasible combination, estimated reduction relative to that combination, and a reason when no recommendation exists. Member 4's planner uses these response entries locally, applying the chosen route and departure to the existing map and time strip. Existing clients may omit the field and receive the original response.
+
 ## Phase 2 · Recorded datasets
 
 No measured dataset is included. Only import trusted, redistributable, credential-free recordings of public trips. Imported JSON stays under `.local/replays/` and is excluded from the team ZIP. Synthetic data must never be renamed or presented as a recording.

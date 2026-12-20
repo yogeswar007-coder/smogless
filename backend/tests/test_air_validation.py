@@ -1,10 +1,14 @@
 """Checks for station holdout isolation, common-fold baselines and metrics."""
 
 from copy import deepcopy
+import json
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from air.validate import error_metrics, evaluate_station_holdouts, observation_sensitivity
+from air.providers import load_validation_report
+from air.validate import error_metrics, evaluate_station_holdouts, observation_sensitivity, validation_summary
 
 
 HOUR = "2026-12-17T00:30:00Z"
@@ -87,6 +91,27 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(result["baseline_mae_ug_m3"])
         self.assertIsNone(result["rmse_ug_m3"])
         self.assertIsNone(result["excluded_rows"][0]["predicted"])
+
+    def test_public_summary_preserves_aggregate_metrics_without_observations(self):
+        with self.assertRaises(ValueError):
+            validation_summary(evaluate_station_holdouts(self.data))
+        report = evaluate_station_holdouts(dict(self.data, data_mode="recorded"))
+        summary = validation_summary(report)
+        self.assertEqual(summary["sample_count"], len(report["rows"]))
+        self.assertEqual(summary["mae_ug_m3"], report["mae_ug_m3"])
+        self.assertEqual(summary["rmse_ug_m3"], report["rmse_ug_m3"])
+        self.assertEqual(summary["rows"], [])
+        self.assertNotIn("excluded_rows", summary)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "summary.json"
+            path.write_text(json.dumps(summary))
+            self.assertEqual(load_validation_report(path), summary)
+            path.write_text(json.dumps(dict(summary, summary_only=False)))
+            with self.assertRaises(ValueError):
+                load_validation_report(path)
+            path.write_text(json.dumps(dict(summary, station_count=0)))
+            with self.assertRaises(ValueError):
+                load_validation_report(path)
 
     def test_filters_invalid_and_duplicate_observations_before_folds(self):
         self.data["observations"] += [observation("bad", 28.61, -5), observation("coverage", 28.60, 99, coverage_pct=50),

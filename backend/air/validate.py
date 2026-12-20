@@ -31,6 +31,23 @@ def error_metrics(rows: Sequence[dict[str, Any]], prediction_key: str) -> dict[s
             "bias_ug_m3": math.fsum(errors) / count}
 
 
+def validation_summary(report: dict[str, Any]) -> dict[str, Any]:
+    """Export aggregate research results without individual station-hour records."""
+    rows = report["rows"]
+    if report["data_mode"] != "recorded" or not rows or report["sample_count"] != len(rows):
+        raise ValueError("A completed recorded validation report is required")
+    keys = ("method", "data_mode", "model_version", "units", "sources", "evaluated_at_utc",
+            "time_range_utc", "sample_count", "station_count", "eligible_station_hour_count",
+            "excluded_count", "prediction_coverage_pct", "quality_counts", "baseline_method",
+            "baseline_mae_ug_m3", "baseline_rmse_ug_m3", "baselines", "notes")
+    summary = {key: report[key] for key in keys}
+    summary.update(error_metrics(rows, "predicted"))
+    summary["summary_only"] = True
+    summary["rows"] = []  # Preserve the frontend's existing validation shape.
+    summary["notes"] = [*report["notes"], "Published aggregate metrics only; individual evaluation rows are retained locally."]
+    return summary
+
+
 def evaluate_station_holdouts(
     dataset: dict[str, Any],
     *,
@@ -171,6 +188,7 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="Validation report JSON")
     parser.add_argument("--omit-for-sensitivity", nargs=2, metavar=("STATION_ID", "TIME_UTC"),
                         help="Evaluate the influence of one identified observation without changing the primary report")
+    parser.add_argument("--summary-output", type=Path, help="Export aggregate recorded validation metrics for deployment")
     args = parser.parse_args()
     source = args.input.read_bytes()
     dataset = json.loads(source)
@@ -186,6 +204,10 @@ def main() -> None:
         report["observation_sensitivity"] = observation_sensitivity(dataset, report, *args.omit_for_sensitivity)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    if args.summary_output:
+        summary = validation_summary(report)
+        args.summary_output.parent.mkdir(parents=True, exist_ok=True)
+        args.summary_output.write_text(json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     print(f"Evaluated {report['sample_count']} of {report['eligible_station_hour_count']} station-hour folds")
     print(f"IDW MAE {report['mae_ug_m3']} µg/m³; RMSE {report['rmse_ug_m3']} µg/m³")
     print(f"Report saved to {args.output}")

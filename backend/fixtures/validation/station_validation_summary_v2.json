@@ -1,0 +1,55 @@
+{
+  "method": "Leave-one-station-out IDW at aligned measured hours",
+  "data_mode": "recorded",
+  "model_version": "idw-v2",
+  "units": "µg/m³",
+  "sources": [
+    "OpenAQ / AirNow",
+    "OpenAQ / CPCB"
+  ],
+  "evaluated_at_utc": "2026-12-18T17:03:07.023666Z",
+  "time_range_utc": [
+    "2026-12-17T00:30:00Z",
+    "2026-12-18T13:30:00Z"
+  ],
+  "sample_count": 244,
+  "station_count": 8,
+  "eligible_station_hour_count": 248,
+  "excluded_count": 4,
+  "prediction_coverage_pct": 98.38709677419355,
+  "quality_counts": {
+    "adequate": 145,
+    "limited": 99,
+    "unavailable": 4
+  },
+  "baseline_method": "Unweighted mean of the same local training stations",
+  "baseline_mae_ug_m3": 43.26008196721311,
+  "baseline_rmse_ug_m3": 54.50512183637421,
+  "baselines": {
+    "local_mean": {
+      "mae_ug_m3": 43.26008196721311,
+      "rmse_ug_m3": 54.50512183637421,
+      "bias_ug_m3": 8.851639344262296
+    },
+    "nearest_station": {
+      "mae_ug_m3": 38.12868852459016,
+      "rmse_ug_m3": 57.25727743852419,
+      "bias_ug_m3": -9.543442622950819
+    }
+  },
+  "notes": [
+    "All successful station-hour folds carry equal weight. Positive bias denotes overestimation.",
+    "Baselines use exactly the same successful folds and local training stations as IDW.",
+    "Held-out targets are inside the service area; nearby buffer monitors can contribute to training.",
+    "Held-out locations and other monitors within 1 m of them are excluded from training.",
+    "Quality subgroup errors are descriptive and do not calibrate confidence probabilities.",
+    "This measures background station interpolation error at aligned measured hours. Street-level, forecast and inhaled-dose accuracy remain unevaluated.",
+    "IDW power 2 was fixed before evaluation. Power sensitivity uses the same dataset and is exploratory.",
+    "Published aggregate metrics only; individual evaluation rows are retained locally."
+  ],
+  "mae_ug_m3": 34.36993772199249,
+  "rmse_ug_m3": 45.86038682518835,
+  "bias_ug_m3": -4.6885325539954765,
+  "summary_only": true,
+  "rows": []
+}

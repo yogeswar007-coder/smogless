@@ -144,7 +144,7 @@ export default function App() {
     // M3's test scenarios only exist for synthetic data on the real API.
     const scenario = !usingFixtures && context.data_mode === "synthetic" && LINK.scenario ? { scenario: LINK.scenario } : {};
     compare(
-      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, ...scenario, ...replay },
+      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, include_arrival_plans: true, ...scenario, ...replay },
       controller.signal,
     )
       .then((data) => dispatch({ type: "compare_succeeded", requestId, data }))

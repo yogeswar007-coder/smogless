@@ -222,3 +222,19 @@ def recommend_by_arrival_deadline(
         "similar_to_latest": similar,
         "reason": None,
     }
+
+
+def arrival_deadline_plans(routes: Sequence[dict[str, Any]],
+                           options: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Precompute quarter-hour deadline choices over the scored departure window."""
+    if not options:
+        return []
+    durations = _index_routes(routes)
+    if not durations:
+        return []
+    departures = [_parse_aware_utc(option["departure_utc"], "departure_utc") for option in options]
+    first, last = min(departures), max(departures)
+    step = timedelta(minutes=15)
+    final_arrival = last + timedelta(seconds=max(durations.values()))
+    count = math.ceil((final_arrival - first) / step)
+    return [recommend_by_arrival_deadline(routes, options, first + i * step) for i in range(1 + count)]

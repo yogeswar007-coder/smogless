@@ -56,12 +56,24 @@ def load_validation_report(path: str | Path) -> dict[str, Any]:
     report = json.loads(Path(path).read_text(encoding="utf-8"))
     if (not isinstance(report, dict) or report.get("data_mode") != "recorded"
             or report.get("model_version") != MODEL_VERSION or report.get("units") != UNIT
-            or not isinstance(report.get("rows"), list) or not report["rows"]
-            or type(report.get("sample_count")) is not int or report["sample_count"] != len(report["rows"])
+            or not isinstance(report.get("rows"), list)
+            or type(report.get("sample_count")) is not int or report["sample_count"] <= 0
             or not all(valid_pm25(report.get(key)) for key in ("mae_ug_m3", "rmse_ug_m3"))):
         raise ValueError("Incompatible historical validation report")
-    if any(not isinstance(row, dict) or not valid_pm25(row.get("observed"))
-           or not valid_pm25(row.get("predicted")) for row in report["rows"]):
+    if report.get("summary_only") is True:
+        period = report.get("time_range_utc")
+        sources = report.get("sources")
+        if (report["rows"] or type(report.get("station_count")) is not int
+                or not 1 <= report["station_count"] <= report["sample_count"]
+                or not isinstance(period, list) or len(period) != 2
+                or not all(isinstance(stamp, str) for stamp in period)
+                or utc(period[0]) > utc(period[1])
+                or not isinstance(sources, list) or not sources
+                or not all(isinstance(source, str) and source.strip() for source in sources)):
+            raise ValueError("Invalid historical validation summary")
+    elif (report["sample_count"] != len(report["rows"])
+          or any(not isinstance(row, dict) or not valid_pm25(row.get("observed"))
+                 or not valid_pm25(row.get("predicted")) for row in report["rows"])):
         raise ValueError("Invalid observed or predicted values in validation report")
     json.dumps(report, allow_nan=False)
     return report

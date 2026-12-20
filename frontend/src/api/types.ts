@@ -36,6 +36,8 @@ export interface CompareRequest {
   date_local: string; // YYYY-MM-DD in IST
   data_mode: DataMode;
   replay_id?: string;
+  /** Request precomputed 15-minute arrival deadlines with the normal comparison. */
+  include_arrival_plans?: boolean;
   /** M3's synthetic test scenarios (standard, single, partial, unavailable, no_routes, quota). Synthetic mode only. */
   scenario?: string;
 }
@@ -69,6 +71,26 @@ export interface DepartureOption {
   lowest_dose_route_id: string | null;
 }
 
+export interface ArrivalChoice {
+  route_id: string;
+  departure_utc: string;
+  arrival_utc: string;
+  duration_s: number;
+  dose_ug: number;
+  slack_s: number;
+}
+
+export interface ArrivalPlan {
+  arrival_deadline_utc: string;
+  feasible_count: number;
+  scored_feasible_count: number;
+  recommended: ArrivalChoice | null;
+  latest_feasible: ArrivalChoice | null;
+  reduction_vs_latest_pct: number | null;
+  similar_to_latest: boolean;
+  reason: "no_feasible_scores" | "no_feasible_departure" | null;
+}
+
 export interface CompareResponse {
   request_id: string;
   snapshot_id: string;
@@ -78,6 +100,7 @@ export interface CompareResponse {
   model_version: string;
   routes: Route[];
   options: DepartureOption[];
+  arrival_plans?: ArrivalPlan[];
   assumptions: {
     breathing_rate_l_min: number;
     road_factors_version: string;

@@ -45,6 +45,22 @@ class Integration(unittest.TestCase):
         self.assertEqual(len(result["options"]), 8)
         self.assertEqual(result["options"][-1]["departure_utc"], "2026-12-18T04:00:00Z")
 
+    def test_arrival_plans_use_existing_scores(self):
+        from routing.rank import recommend_by_arrival_deadline
+
+        result = self.call(include_arrival_plans=True)
+        plans = result["arrival_plans"]
+        self.assertEqual(plans[0]["arrival_deadline_utc"], result["options"][0]["departure_utc"])
+        self.assertEqual(plans[0]["reason"], "no_feasible_departure")
+        for plan in plans:
+            self.assertEqual(plan, recommend_by_arrival_deadline(result["routes"], result["options"],
+                                                                 plan["arrival_deadline_utc"]))
+        for left, right in zip(plans, plans[1:]):
+            self.assertEqual(service.utc(right["arrival_deadline_utc"]) - service.utc(left["arrival_deadline_utc"]), timedelta(minutes=15))
+        self.assertEqual(plans[-1]["feasible_count"], len(result["routes"]) * len(result["options"]))
+        self.assertIsNotNone(plans[-1]["recommended"])
+        self.assertEqual(self.call(400, include_arrival_plans="true")["error"]["code"], "arrival_plans")
+
     def test_bad_input(self):
         for status, changes in [(400, dict(start=[True, 28])), (422, dict(end=self.q["start"])),
                                 (422, dict(mode="drive")), (422, dict(start=[0, 0])),
