@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CompareResponse } from "../api/types";
-import { companionChoices } from "./RunningCompanion";
+import { companionChoices, relativeExposure } from "./RunningCompanion";
 
 describe("running companion", () => {
+  it("scales dose relative to available options and handles equal estimates", () => {
+    expect(relativeExposure(100, 100, 300)).toBe(0);
+    expect(relativeExposure(200, 100, 300)).toBe(50);
+    expect(relativeExposure(300, 100, 300)).toBe(100);
+    expect(relativeExposure(100, 100, 100)).toBeNull();
+  });
   it("selects valid doses and compares the next departure on the same route", () => {
     const data = { routes: [{ route_id: "a", duration_s: 600 }, { route_id: "b", duration_s: 900 }], options: [
       { scores: [{ route_id: "a", dose_ug: 100, quality: "limited" }, { route_id: "b", dose_ug: null, quality: "unavailable" }] },
