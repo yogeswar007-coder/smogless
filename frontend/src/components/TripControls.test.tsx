@@ -65,7 +65,7 @@ describe("round-trip loop selector UI", () => {
     expect(html).toContain("Tomorrow, 06:00");
   });
 
-  it("shows distance, duration, inhaled dose, and average PM2.5 on loop option cards", () => {
+  it("shows distance, duration and the air in plain AQI words on loop option cards", () => {
     const data = loopFixture as unknown as CompareResponse;
     const html = renderToStaticMarkup(
       <RouteOptions
@@ -79,8 +79,9 @@ describe("round-trip loop selector UI", () => {
     );
     expect(html).toContain("Shortest, least pollution");
     expect(html).toContain("Another loop");
-    expect(html).toContain("breathed in");
-    expect(html).toContain("µg/m³ avg");
+    // Units like µg and µg/m³ live in "What this means for you", not on the cards.
+    expect(html).toMatch(/(Good|Satisfactory|Moderate|Poor|Very poor|Severe) air/);
+    expect(html).not.toContain("µg");
     expect(html).toContain("km");
     expect(html).toContain("min");
   });

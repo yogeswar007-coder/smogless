@@ -58,13 +58,13 @@ function seeded(seed: number): () => number {
 
 const THEME_KEY = "breathroute-theme";
 
-/** Dawn (default, the light look) or night, remembered on this device. */
+/** Night (default) or dawn, the light look, remembered on this device. */
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      return window.localStorage.getItem(THEME_KEY) === "night" ? "night" : "dawn";
+      return window.localStorage.getItem(THEME_KEY) === "dawn" ? "dawn" : "night";
     } catch {
-      return "dawn";
+      return "night";
     }
   });
   // On the page root too, so the body's text colour and background follow.
@@ -141,10 +141,12 @@ export function Snowfall() {
       return { x: rand() * w, y, r, speed: 0.25 + r * 0.22, sway: 0.3 + rand() * 0.9, phase: rand() * Math.PI * 2, alpha: 0.55 + rand() * 0.45 };
     };
 
+    // The snow fills its container (the map), not the whole window.
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
+      const box = el!.parentElement!.getBoundingClientRect();
+      w = Math.max(1, Math.round(box.width));
+      h = Math.max(1, Math.round(box.height));
       el!.width = Math.round(w * dpr);
       el!.height = Math.round(h * dpr);
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -192,11 +194,12 @@ export function Snowfall() {
       cancelAnimationFrame(frame);
       if (!document.hidden && !still) frame = requestAnimationFrame(step);
     };
-    window.addEventListener("resize", onResize);
+    const observer = new ResizeObserver(onResize);
+    observer.observe(el.parentElement!);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", onResize);
+      observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);

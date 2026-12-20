@@ -57,7 +57,7 @@ function DoseChart(props: { data: CompareResponse; routeId: string; slot: number
 
   return (
     <figure className="dose-chart" data-role={role}>
-      <figcaption className="dose-chart-caption">PM2.5 you'd breathe in on this route, by when you leave</figcaption>
+      <figcaption className="dose-chart-caption">Smog you'd breathe on this route, by when you leave</figcaption>
       <div className="dose-chart-frame" aria-hidden="true">
         <div className="dose-chart-plot">
           {ticks.map((t) => (

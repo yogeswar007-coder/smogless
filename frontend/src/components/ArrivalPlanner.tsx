@@ -18,6 +18,12 @@ interface Props {
   onApply: (slot: number, routeId: string) => void;
   /** School walk: when school starts, IST "HH:MM". Null or absent for an ordinary trip. */
   schoolStart?: string | null;
+  /**
+   * fold: a disclosure of its own (default). drawer: just the plan, for a
+   * drawer with its own title. verdict: the plan as the answer itself, for a
+   * school run: "Leave at 06:30" as the headline.
+   */
+  layout?: "fold" | "drawer" | "verdict";
 }
 
 /**
@@ -25,14 +31,21 @@ interface Props {
  * (IST "HH:MM") on the compared morning, with the slot and route it recommends.
  * Null when there is no such deadline or no usable recommendation.
  */
-export function schoolPlan(data: CompareResponse, schoolStart: string): { deadline: string; slot: number; routeId: string } | null {
+export function schoolPlan(
+  data: CompareResponse,
+  schoolStart: string,
+): { deadline: string; slot: number; routeId: string } | null {
   const firstDeparture = data.options[0]?.departure_utc ?? "";
   const plan = (data.arrival_plans ?? []).find(
-    (p) => formatTimeIST(p.arrival_deadline_utc) === schoolStart && formatDateIST(p.arrival_deadline_utc) === formatDateIST(firstDeparture),
+    (p) =>
+      formatTimeIST(p.arrival_deadline_utc) === schoolStart &&
+      formatDateIST(p.arrival_deadline_utc) === formatDateIST(firstDeparture),
   );
   if (!plan) return null;
   const choice = plan.recommended;
-  const slot = choice ? data.options.findIndex((o) => Date.parse(o.departure_utc) === Date.parse(choice.departure_utc)) : -1;
+  const slot = choice
+    ? data.options.findIndex((o) => Date.parse(o.departure_utc) === Date.parse(choice.departure_utc))
+    : -1;
   const usable = choice && slot >= 0 && data.routes.some((r) => r.route_id === choice.route_id);
   return { deadline: plan.arrival_deadline_utc, slot: usable ? slot : -1, routeId: usable ? choice.route_id : "" };
 }
@@ -42,20 +55,32 @@ function localTimeLabel(timestamp: string, firstDeparture: string): string {
   return formatDateIST(timestamp) === formatDateIST(firstDeparture) ? time : `${formatDateIST(timestamp)}, ${time}`;
 }
 
-export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, onApply, schoolStart = null }: Props) {
+export default function ArrivalPlanner({
+  data,
+  selectedSlot,
+  selectedRouteId,
+  onApply,
+  schoolStart = null,
+  layout = "fold",
+}: Props) {
   const plans = data.arrival_plans ?? [];
   const firstDeparture = data.options[0]?.departure_utc ?? "";
   // A school walk starts on the deadline matching the start of school, on the compared morning.
   const [deadline, setDeadline] = useState(
     (schoolStart ? schoolPlan(data, schoolStart)?.deadline : undefined) ??
-      plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)?.arrival_deadline_utc ??
-      plans.find((plan) => plan.recommended)?.arrival_deadline_utc ?? plans[0]?.arrival_deadline_utc ?? "",
+      plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)
+        ?.arrival_deadline_utc ??
+      plans.find((plan) => plan.recommended)?.arrival_deadline_utc ??
+      plans[0]?.arrival_deadline_utc ??
+      "",
   );
   const plan = plans.find((item) => item.arrival_deadline_utc === deadline);
   if (!plan) return null;
 
   const choice = plan.recommended;
-  const slot = choice ? data.options.findIndex((option) => Date.parse(option.departure_utc) === Date.parse(choice.departure_utc)) : -1;
+  const slot = choice
+    ? data.options.findIndex((option) => Date.parse(option.departure_utc) === Date.parse(choice.departure_utc))
+    : -1;
   const score = slot < 0 ? null : data.options[slot]?.scores.find((item) => item.route_id === choice?.route_id);
   const usable = choice && slot >= 0 && data.routes.some((route) => route.route_id === choice.route_id);
   const selected = usable && slot === selectedSlot && choice.route_id === selectedRouteId;
@@ -67,7 +92,12 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
   let routeName = "the route";
   if (usable && data.routes.length > 1) {
     const role = routeRole(choice.route_id, data.options[slot]);
-    routeName = role === "fastest" || role === "both" ? "the fastest route" : role === "lower" ? "the less polluted route" : "another route";
+    routeName =
+      role === "fastest" || role === "both"
+        ? "the fastest route"
+        : role === "lower"
+          ? "the less polluted route"
+          : "another route";
   }
 
   const latest = plan.latest_feasible;
@@ -83,53 +113,115 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
     }
   }
 
-  return (
-    <details className="arrive-by" open={school || undefined} data-school={school || undefined}>
-      <summary>{school ? "Getting to school on time" : "Need to arrive by a set time?"}</summary>
-      <div className="arrive-by-body">
-        <label className="arrive-by-control" htmlFor="arrival-deadline">
-          {school ? "School starts at" : "Arrive by"}
-          <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
-            {plans.map((item) => (
-              <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
-                {localTimeLabel(item.arrival_deadline_utc, firstDeparture)}
-              </option>
-            ))}
-          </select>
-        </label>
+  const control = (
+    <label className="arrive-by-control" htmlFor="arrival-deadline">
+      {school ? "School starts at" : "Arrive by"}
+      <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
+        {plans.map((item) => (
+          <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
+            {localTimeLabel(item.arrival_deadline_utc, firstDeparture)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  // The plan as the answer: the time to leave is the headline, the rest one line under it.
+  if (layout === "verdict") {
+    return (
+      <div className="arrive-by" data-layout="verdict" data-school={school || undefined}>
+        {control}
         <div className="arrive-by-result" aria-live="polite">
           {usable ? (
             <>
-              <p className="arrive-by-answer">
-                <strong>Leave at {formatTimeIST(choice.departure_utc)}</strong> on {routeName}. You'd {school ? "reach school" : "arrive"} about{" "}
-                {localTimeLabel(choice.arrival_utc, firstDeparture)}
-                {school ? `, before school starts at ${by}.` : "."}
+              <h2 id="headline" className="decision-headline">
+                Leave at {formatTimeIST(choice.departure_utc)}
+              </h2>
+              <p className="decision-why">
+                Take {routeName} and you&rsquo;d {school ? "reach school" : "arrive"} about{" "}
+                {localTimeLabel(choice.arrival_utc, firstDeparture)}. {comparison}
               </p>
-              <p className="arrive-by-why">
-                {plan.scored_feasible_count > 1
-                  ? `Of every route and start time that gets you ${toPlace} by ${by}, this one means breathing the least smog.`
-                  : `It's the only way we could check that gets you ${toPlace} by ${by}.`}
-                {comparison && ` ${comparison}`}
-              </p>
-              {(score?.quality === "limited" || plan.scored_feasible_count < plan.feasible_count) && (
-                <p className="arrive-by-note">
-                  {score?.quality === "limited" && "Rough estimate: there are few air stations near this route. "}
-                  {plan.scored_feasible_count < plan.feasible_count && "Some ways of getting there had no pollution estimate."}
-                </p>
+              {score?.quality === "limited" && (
+                <p className="decision-caution">Rough estimate: there are few air stations near this route.</p>
               )}
-              <button type="button" className="button button-secondary" aria-pressed={!!selected} onClick={() => onApply(slot, choice.route_id)}>
-                {selected ? "Showing this plan" : "Use this plan"}
-              </button>
+              {!selected && (
+                <button type="button" className="button button-secondary" onClick={() => onApply(slot, choice.route_id)}>
+                  Show this plan
+                </button>
+              )}
             </>
           ) : (
-            <p className="arrive-by-why">
-              {plan.reason === "no_feasible_departure"
-                ? `None of these start times gets you ${toPlace} by ${by}. Choose a later time.`
-                : `There's no usable pollution estimate for the routes that get you ${toPlace} by ${by}.`}
-            </p>
+            <>
+              <h2 id="headline" className="decision-headline">
+                {plan.reason === "no_feasible_departure" ? `None of these times gets you ${toPlace} by ${by}` : "No estimate to plan with"}
+              </h2>
+              <p className="decision-why">
+                {plan.reason === "no_feasible_departure"
+                  ? "Choose a later time, or leave earlier than these."
+                  : `There's no usable pollution estimate for the routes that get you ${toPlace} by ${by}.`}
+              </p>
+            </>
           )}
         </div>
       </div>
+    );
+  }
+
+  const body = (
+    <div className="arrive-by-body">
+      {control}
+      <div className="arrive-by-result" aria-live="polite">
+        {usable ? (
+          <>
+            <p className="arrive-by-answer">
+              <strong>Leave at {formatTimeIST(choice.departure_utc)}</strong> on {routeName}. You'd{" "}
+              {school ? "reach school" : "arrive"} about {localTimeLabel(choice.arrival_utc, firstDeparture)}
+              {school ? `, before school starts at ${by}.` : "."}
+            </p>
+            <p className="arrive-by-why">
+              {plan.scored_feasible_count > 1
+                ? `Of every route and start time that gets you ${toPlace} by ${by}, this one means breathing the least smog.`
+                : `It's the only way we could check that gets you ${toPlace} by ${by}.`}
+              {comparison && ` ${comparison}`}
+            </p>
+            {(score?.quality === "limited" || plan.scored_feasible_count < plan.feasible_count) && (
+              <p className="arrive-by-note">
+                {score?.quality === "limited" && "Rough estimate: there are few air stations near this route. "}
+                {plan.scored_feasible_count < plan.feasible_count &&
+                  "Some ways of getting there had no pollution estimate."}
+              </p>
+            )}
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-pressed={!!selected}
+              onClick={() => onApply(slot, choice.route_id)}
+            >
+              {selected ? "Showing this plan" : "Use this plan"}
+            </button>
+          </>
+        ) : (
+          <p className="arrive-by-why">
+            {plan.reason === "no_feasible_departure"
+              ? `None of these start times gets you ${toPlace} by ${by}. Choose a later time.`
+              : `There's no usable pollution estimate for the routes that get you ${toPlace} by ${by}.`}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  if (layout === "drawer") {
+    return (
+      <div className="arrive-by" data-layout="drawer" data-school={school || undefined}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <details className="arrive-by" open={school || undefined} data-school={school || undefined}>
+      <summary>{school ? "Getting to school on time" : "Need to arrive by a set time?"}</summary>
+      {body}
     </details>
   );
 }

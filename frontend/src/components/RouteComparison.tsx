@@ -9,7 +9,8 @@
  * route is Poor air, and the modelling behind the numbers.
  */
 import "./RouteComparison.css";
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { ApiErrorKind } from "../api/client";
 import type { LonLat, Mode, ValidationReport } from "../api/types";
 import type { CompareState } from "../state";
@@ -29,8 +30,7 @@ import {
   summarizeSlot,
   timeComparison,
 } from "../lib/compare";
-import { formatDose } from "../lib/exposure";
-import { formatDistance, formatPm25, formatTimeIST } from "../lib/format";
+import { formatDistance, formatTimeIST } from "../lib/format";
 import { BUNDLED_DEMO_LINK, googleMapsDirectionsUrl } from "../lib/tripLink";
 import { morningLabel } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
@@ -40,6 +40,8 @@ import IndoorPlaces, { type IndoorState, type IndoorTrip } from "./IndoorPlaces"
 import { pm25Band } from "../lib/aqi";
 import { SnowmanBuilding } from "./Winter";
 import TimeStrip from "./TimeStrip";
+import Drawer, { type DrawerId } from "./Drawer";
+import { doseSeries } from "../lib/exposure";
 
 interface RouteComparisonProps {
   compare: CompareState;
@@ -74,6 +76,13 @@ interface RouteComparisonProps {
   onSelectRoute: (routeId: string) => void;
   onRetry: () => void;
   onDemoTrip: () => void;
+  /** What the side drawer shows, if anything; the answer opens its own extras there. */
+  drawer?: DrawerId | null;
+  onDrawer?: (drawer: DrawerId | null) => void;
+  /** Where the time strip goes (the band under the map); without one it stays in the column. */
+  stripSlot?: HTMLElement | null;
+  /** Where the haze over the map goes; without one there is none. */
+  hazeSlot?: HTMLElement | null;
 }
 
 /**
@@ -93,7 +102,11 @@ const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" |
     action: "demo",
     hint: "Try the sample trip to see how it works. Other trips need live data.",
   },
-  rate_limited: { title: "Too many requests right now.", action: "retry", hint: "Wait a few seconds, then compare again." },
+  rate_limited: {
+    title: "Too many requests right now.",
+    action: "retry",
+    hint: "Wait a few seconds, then compare again.",
+  },
   quota: {
     title: "The route provider has reached its limit for now.",
     action: "none",
@@ -101,7 +114,11 @@ const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" |
   },
   upstream: { title: "A data provider didn't respond.", action: "retry", hint: "Try again in a moment." },
   no_snapshot: { title: "There's no air data to use right now.", action: "retry", hint: "Try again in a few minutes." },
-  network: { title: "BreathRoute couldn't be reached.", action: "retry", hint: "Check your internet connection, then try again." },
+  network: {
+    title: "BreathRoute couldn't be reached.",
+    action: "retry",
+    hint: "Check your internet connection, then try again.",
+  },
   timeout: { title: "The comparison took too long.", action: "retry", hint: "Try again in a moment." },
   malformed: { title: "We couldn't read the results.", action: "retry", hint: "Try again in a moment." },
   unknown: { title: "Something went wrong while comparing routes.", action: "retry", hint: "Try again in a moment." },
@@ -111,7 +128,14 @@ const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" |
  * What a friend reads in WhatsApp, before opening the link:
  * "India Gate to Lodhi Garden, running tomorrow at 06:00: Take the fastest route. You'd also breathe…"
  */
-export function shareMessage(trip: string, mode: Mode, morning: string, time: string, head: string, why: string | null): string {
+export function shareMessage(
+  trip: string,
+  mode: Mode,
+  morning: string,
+  time: string,
+  head: string,
+  why: string | null,
+): string {
   const doing = { walk: "walking", run: "running", cycle: "cycling" }[mode];
   const when = morning === "today" || morning === "tomorrow" ? `${morning} at ${time}` : `on ${morning} at ${time}`;
   return `${trip}, ${doing} ${when}: ${head}.${why ? ` ${why}` : ""}`;
@@ -125,7 +149,13 @@ export function shareMessage(trip: string, mode: Mode, morning: string, time: st
  * Hands the picked route to Google Maps for turn-by-turn directions, and
  * shares the trip link (the phone's share sheet, so WhatsApp; or a copy).
  */
-function TripActions(props: { coords: [number, number][]; mode: Mode; minutes: string; paceNote: string; shareText: string }) {
+function TripActions(props: {
+  coords: [number, number][];
+  mode: Mode;
+  minutes: string;
+  paceNote: string;
+  shareText: string;
+}) {
   const { coords, mode, minutes, paceNote, shareText } = props;
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const directions = googleMapsDirectionsUrl(coords, mode);
@@ -162,12 +192,16 @@ function TripActions(props: { coords: [number, number][]; mode: Mode; minutes: s
       </div>
       <p className="trip-go-note" role="status">
         {shareStatus ??
-          (mode === "run"
-            ? `${paceNote} Google Maps has no running mode, so it shows walking time, longer than your ${minutes} run. It follows your route but may adjust it slightly.`
-            : "Directions follow the route you picked. Google may adjust it slightly.")}
+          (mode === "run" ? `${paceNote} Google Maps shows a walking time for your ${minutes} run.` : null)}
       </p>
     </div>
   );
+}
+
+/** The time strip lives in the band under the map when there is one, else in place. */
+function inSlot(slot: HTMLElement | null | undefined, content: ReactNode): ReactNode {
+  const strip = <div className="answer-when">{content}</div>;
+  return slot ? createPortal(strip, slot) : strip;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,13 +226,16 @@ export default function RouteComparison(props: RouteComparisonProps) {
                 : "Finding routes and checking the air for every departure time…"}
           </p>
         </div>
-        {/* The shape of what's coming: time strip, answer, route cards. */}
+        {/* The shape of what's coming: the answer and route cards here, the morning under the map. */}
         <div className="results-skeleton" aria-hidden="true">
-          <span className="skeleton-strip">
-            {Array.from({ length: 8 }, (_, i) => (
-              <span key={i} />
-            ))}
-          </span>
+          {inSlot(
+            props.stripSlot,
+            <span className="skeleton-strip">
+              {Array.from({ length: 8 }, (_, i) => (
+                <span key={i} />
+              ))}
+            </span>,
+          )}
           <span className="skeleton-headline" />
           <span className="skeleton-line" />
           <span className="skeleton-card" />
@@ -212,10 +249,18 @@ export default function RouteComparison(props: RouteComparisonProps) {
     const recovery = RECOVERY[compare.error.kind];
     const showRetry = recovery.action === "retry";
     const showDemo = recovery.action !== "none" && props.canUseDemo;
-    const showBundledDemo = props.canUseBundledDemo && ["quota", "upstream", "no_snapshot", "network", "timeout", "rate_limited", "unknown", "malformed"].includes(compare.error.kind);
+    const showBundledDemo =
+      props.canUseBundledDemo &&
+      ["quota", "upstream", "no_snapshot", "network", "timeout", "rate_limited", "unknown", "malformed"].includes(
+        compare.error.kind,
+      );
     return (
       // The request ID is for whoever debugs the server, not for the person reading.
-      <section className="panel-section results results-error" role="alert" data-request-id={compare.error.requestId ?? undefined}>
+      <section
+        className="panel-section results results-error"
+        role="alert"
+        data-request-id={compare.error.requestId ?? undefined}
+      >
         <p className="results-error-title">{recovery.title}</p>
         <p>
           {compare.error.kind === "rate_limited" && compare.error.retryAfterS
@@ -234,7 +279,9 @@ export default function RouteComparison(props: RouteComparisonProps) {
             </button>
           )}
           {showBundledDemo && (
-            <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>Use sample data instead</a>
+            <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>
+              Use sample data instead
+            </a>
           )}
         </div>
         {!showRetry && !showDemo && !showBundledDemo && !recovery.hint && (
@@ -258,8 +305,14 @@ export default function RouteComparison(props: RouteComparisonProps) {
   if (summary.kind === "no_routes" || !option) {
     return (
       <section className="panel-section results" role="status">
-        <p className="results-error-title">{isLoop ? "No walkable loop was found from this point." : "No walkable route was found between these points."}</p>
-        <p>{isLoop ? "Try moving the starting point closer to a street, or pick a shorter distance." : "Try moving the start or destination closer to a street."}</p>
+        <p className="results-error-title">
+          {isLoop ? "No walkable loop was found from this point." : "No walkable route was found between these points."}
+        </p>
+        <p>
+          {isLoop
+            ? "Try moving the starting point closer to a street, or pick a shorter distance."
+            : "Try moving the start or destination closer to a street."}
+        </p>
       </section>
     );
   }
@@ -293,6 +346,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
         selectedSlot={slot}
         selectedRouteId={selectedRouteId}
         schoolStart={isLoop ? null : props.schoolStart}
+        layout={school ? "verdict" : "drawer"}
         onApply={(departureSlot, routeId) => {
           props.onSlot(departureSlot);
           props.onSelectRoute(routeId);
@@ -300,113 +354,197 @@ export default function RouteComparison(props: RouteComparisonProps) {
       />
     ) : null;
 
+  const indoorAvailable = !!(indoorBand && props.indoor && props.start);
+  // Extras are one tap away in the drawer, never stacked under the answer.
+  const extras: { id: DrawerId; label: string }[] = [
+    ...(planner && !school ? [{ id: "arrive" as const, label: "Arrive by a set time" }] : []),
+    ...(indoorAvailable ? [{ id: "indoor" as const, label: "Exercise indoors instead" }] : []),
+    { id: "details", label: "What this means for you" },
+  ];
+  const onDrawer = props.onDrawer ?? (() => {});
+  const close = () => onDrawer(null);
+
+  // Haze in each slot of the morning: this route's smog relative to its own
+  // cleanest and smokiest times, so the differences people choose between show.
+  const doses = doseSeries(data, stripRouteId);
+  const known = doses.filter((d): d is number => d !== null);
+  const lo = Math.min(...known);
+  const hi = Math.max(...known);
+  const haze = doses.map((d) =>
+    d === null || known.length < 2 ? null : hi === lo ? 0.5 : 0.22 + (0.6 * (d - lo)) / (hi - lo),
+  );
+
+  // 0 at this route's cleanest time, 1 at its smokiest.
+  const selectedHaze = haze[slot] == null ? null : (haze[slot]! - 0.22) / 0.6;
+
   return (
-    <section className="panel-section results results-ready" aria-labelledby="headline">
-      {props.isMystery && (
-        <div className="mystery-card" aria-live="polite">
-          <div className="mystery-card-top">
-            <span className="mystery-card-eyebrow">Mystery {mysteryTargetLabel} run</span>
-            {props.onShuffleMystery && (
-              <button type="button" className="text-button mystery-shuffle" onClick={props.onShuffleMystery}>
-                Shuffle another loop
-              </button>
+    <div className="answer results-ready" data-school={school || undefined}>
+      <div className="answer-verdict">
+        {/* A school walk's answer is getting there before school starts, so it leads. */}
+        {props.isMystery ? (
+          // A mystery run's answer is when to set off on the loop we found.
+          <div className="decision mystery" aria-live="polite">
+            <div className="mystery-top">
+              <span className="mystery-label">Mystery {mysteryTargetLabel} run</span>
+              {props.onShuffleMystery && (
+                <button type="button" className="text-button mystery-shuffle" onClick={props.onShuffleMystery}>
+                  Shuffle another loop
+                </button>
+              )}
+            </div>
+            <h2 id="headline" className="decision-headline">
+              {mysteryRec ? `Leave at ${formatTimeIST(mysteryRec.departure_utc)} IST` : headline(summary, isLoop)}
+            </h2>
+            <p className="decision-why">
+              {mysteryRec
+                ? `${mysteryRec.distance_m !== null ? `${formatDistance(mysteryRec.distance_m)}, about ` : "About "}${formatMinutes(mysteryRec.duration_s)}. The least smog of any start time in your window${
+                    mysteryRec.mean_pm25_ug_m3 !== null
+                      ? ` (${pm25Band(mysteryRec.mean_pm25_ug_m3)?.label.toLowerCase()} air)`
+                      : ""
+                  }. ${
+                    mystery &&
+                    mysteryEarliest &&
+                    mystery.reduction_vs_earliest_pct !== null &&
+                    !mystery.similar_to_earliest &&
+                    mystery.reduction_vs_earliest_pct > 0
+                      ? `${formatPct(mystery.reduction_vs_earliest_pct)} less than starting at ${formatTimeIST(mysteryEarliest.departure_utc)}.`
+                      : "About the same air across these start times."
+                  }`
+                : "We couldn't compare air across departure times, so we picked the shortest loop."}
+            </p>
+            {props.isFixtureData && (
+              <p className="decision-caution">
+                Sample data reuses saved India Gate loops; live mode discovers new routes on each shuffle.
+              </p>
             )}
           </div>
-          {mysteryRec ? (
-            <>
-              <p className="mystery-card-answer">
-                <strong>Leave at {formatTimeIST(mysteryRec.departure_utc)} IST</strong>
-                {mysteryRec.distance_m !== null && ` · ${formatDistance(mysteryRec.distance_m)}`}
-                {` · ${formatMinutes(mysteryRec.duration_s)}`}
-              </p>
-              <p className="mystery-card-why">
-                Lowest estimated PM2.5 in this window ({formatDose(mysteryRec.dose_ug)} breathed in
-                {mysteryRec.mean_pm25_ug_m3 !== null ? `, ${formatPm25(mysteryRec.mean_pm25_ug_m3)} avg` : ""}).{" "}
-                {mystery &&
-                mysteryEarliest &&
-                mystery.reduction_vs_earliest_pct !== null &&
-                !mystery.similar_to_earliest &&
-                mystery.reduction_vs_earliest_pct > 0
-                  ? `${formatPct(mystery.reduction_vs_earliest_pct)} less than starting at ${formatTimeIST(mysteryEarliest.departure_utc)}.`
-                  : "About the same air across these start times."}
-              </p>
-            </>
-          ) : (
-            <p className="mystery-card-why">
-              We couldn't compare air across departure times, so we picked the shortest loop.
-            </p>
-          )}
-          {props.isFixtureData && (
-            <p className="mystery-card-note">
-              Sample data reuses saved India Gate loops; live mode discovers new routes on each shuffle.
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="decision" aria-live="polite">
-        {/* Keyed on the time, so a new answer visibly arrives when the time changes. */}
-        <div key={slot} className="decision-body">
-          <h2 id="headline" className="decision-headline">
-            {headline(summary, isLoop)}
-          </h2>
-          {why && <p className="decision-why">{why}</p>}
-          {coverage && <p className="decision-caution">{coverage}</p>}
-          {allRough && <p className="decision-caution">{isLoop ? "Rough estimates: there are few air stations near these loops." : "Rough estimates: there are few air stations near these routes."}</p>}
-        </div>
+        ) : school && planner ? (
+          <div className="decision">{planner}</div>
+        ) : (
+          <div className="decision" aria-live="polite">
+            {/* Keyed on the time, so a new answer visibly arrives when the time changes. */}
+            <div key={slot} className="decision-body">
+              <h2 id="headline" className="decision-headline">
+                {headline(summary, isLoop)}
+              </h2>
+              {why && <p className="decision-why">{why}</p>}
+              {coverage && <p className="decision-caution">{coverage}</p>}
+              {allRough && (
+                <p className="decision-caution">
+                  {isLoop
+                    ? "Rough estimates: there are few air stations near these loops."
+                    : "Rough estimates: there are few air stations near these routes."}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* A school walk's answer is getting there before school starts, so it comes first. */}
-      {school && planner}
+      {inSlot(
+        props.stripSlot,
+        // With no estimates at any time there is nothing to choose between.
+        times.bestSlot !== null && (
+          <TimeStrip
+            data={data}
+            slot={slot}
+            changes={times.changes}
+            bestSlot={times.bestSlot}
+            center={props.center}
+            // The overall best time ignores when school starts, so a school walk doesn't suggest it.
+            advice={!school && best && adviceText ? { text: adviceText, slot: best.slot } : null}
+            morning={morningLabel(data.options[0]!.departure_utc)}
+            haze={haze}
+            onSlot={props.onSlot}
+          />
+        ),
+      )}
 
-      <RouteOptions
-        data={data}
-        option={option}
-        suggestedRouteId={suggestedId}
-        selectedRouteId={selectedRouteId}
-        showQuality={!allRough}
-        onSelect={props.onSelectRoute}
-      />
-
-      {/* With no estimates at any time there is nothing to choose between. */}
-      {times.bestSlot !== null && (
-        <TimeStrip
+      <div className="answer-routes">
+        <RouteOptions
           data={data}
-          slot={slot}
-          changes={times.changes}
-          bestSlot={times.bestSlot}
-          center={props.center}
-          // The overall best time ignores when school starts, so a school walk doesn't suggest it.
-          advice={!school && best && adviceText ? { text: adviceText, slot: best.slot } : null}
-          morning={morningLabel(data.options[0]!.departure_utc)}
-          onSlot={props.onSlot}
+          option={option}
+          suggestedRouteId={suggestedId}
+          selectedRouteId={selectedRouteId}
+          showQuality={!allRough}
+          onSelect={props.onSelectRoute}
         />
-      )}
+      </div>
 
-      {!school && planner}
-
-      <TripActions
-        coords={data.routes.find((r) => r.route_id === stripRouteId)?.geometry.coordinates ?? []}
-        minutes={formatMinutes(data.routes.find((r) => r.route_id === stripRouteId)?.duration_s ?? 0)}
-        paceNote={runPaceNote(data)}
-        mode={props.mode}
-        shareText={shareMessage(props.tripName, props.mode, morningLabel(option.departure_utc), formatTimeIST(option.departure_utc), headline(summary, isLoop), why)}
-      />
-
-      {indoorBand && props.indoor && props.start && (
-        <IndoorPlaces
-          state={props.indoor}
-          start={props.start}
-          band={indoorBand}
-          selectedIds={props.selectedIndoor}
-          trips={props.indoorTrips}
-          slot={slot}
+      <div className="answer-go">
+        <TripActions
+          coords={data.routes.find((r) => r.route_id === stripRouteId)?.geometry.coordinates ?? []}
+          minutes={formatMinutes(data.routes.find((r) => r.route_id === stripRouteId)?.duration_s ?? 0)}
+          paceNote={runPaceNote(data)}
           mode={props.mode}
-          onToggle={props.onToggleIndoor}
+          shareText={shareMessage(
+            props.tripName,
+            props.mode,
+            morningLabel(option.departure_utc),
+            formatTimeIST(option.departure_utc),
+            headline(summary, isLoop),
+            why,
+          )}
         />
-      )}
+        <ul className="answer-extras" aria-label="More about this trip">
+          {extras.map((extra) => (
+            <li key={extra.id}>
+              <button
+                type="button"
+                className="answer-extra"
+                aria-haspopup="dialog"
+                aria-expanded={props.drawer === extra.id}
+                onClick={() => onDrawer(props.drawer === extra.id ? null : extra.id)}
+              >
+                {extra.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
 
-      <ExposureDetails data={data} slot={slot} routeId={stripRouteId} validation={props.validation} onSlot={props.onSlot} />
-    </section>
+      {/* The map hazes over at smoggier times and clears at the cleanest: the same haze as the strip. */}
+      {props.hazeSlot &&
+        selectedHaze !== null &&
+        createPortal(
+          <div className="map-haze" style={{ "--fog": selectedHaze.toFixed(3) } as CSSProperties} aria-hidden="true" />,
+          props.hazeSlot,
+        )}
+
+      {props.drawer === "arrive" && planner && !school && (
+        <Drawer title="Arrive by a set time" onClose={close}>
+          <div className="drawer-section">{planner}</div>
+        </Drawer>
+      )}
+      {props.drawer === "indoor" && indoorBand && props.indoor && props.start && (
+        <Drawer title="Exercise indoors instead" onClose={close}>
+          <div className="drawer-section">
+            <IndoorPlaces
+              state={props.indoor}
+              start={props.start}
+              band={indoorBand}
+              selectedIds={props.selectedIndoor}
+              trips={props.indoorTrips}
+              slot={slot}
+              mode={props.mode}
+              onToggle={props.onToggleIndoor}
+            />
+          </div>
+        </Drawer>
+      )}
+      {props.drawer === "details" && (
+        <Drawer title="What this means for you" onClose={close}>
+          <div className="drawer-section">
+            <ExposureDetails
+              data={data}
+              slot={slot}
+              routeId={stripRouteId}
+              validation={props.validation}
+              onSlot={props.onSlot}
+            />
+          </div>
+        </Drawer>
+      )}
+    </div>
   );
 }

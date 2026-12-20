@@ -4,7 +4,8 @@
   background: var(--haze);
 }
 
-.air-map-control { position: absolute; top: var(--s3); right: var(--s3); z-index: 4; display: grid; justify-items: end; gap: var(--s2); }
+/* Top left, clear of the zoom buttons and below the lights hanging from the header. */
+.air-map-control { position: absolute; top: 28px; left: var(--s3); z-index: 4; display: grid; justify-items: start; gap: var(--s2); }
 .air-map-control > button { min-height: 42px; background: var(--surface-raised); }
 .air-map-panel { width: min(285px, calc(100vw - 76px)); background: var(--surface-raised); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: var(--s3); display: grid; gap: 5px; font-size: var(--text-xs); color: var(--ink); max-height: 65vh; overflow: auto; box-shadow: 0 6px 24px #0002; }
 .air-map-panel strong { font-size: var(--text-sm); }
@@ -221,10 +222,11 @@
   inset: 0;
 }
 
+/* Bottom right, above the attribution: the planner floats over the left. */
 .map-legend {
   position: absolute;
-  left: var(--s3);
-  bottom: var(--s5);
+  right: var(--s3);
+  bottom: 30px;
   padding: var(--s2) var(--s3);
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -383,9 +385,9 @@
 
 .pick-banner {
   position: absolute;
-  top: var(--s3);
+  top: var(--s4);
   left: 52px;
-  right: var(--s3);
+  right: 52px;
   width: fit-content;
   max-width: calc(100% - 64px);
   margin-inline: auto;

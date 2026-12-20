@@ -15,7 +15,8 @@ const LANGS: { lang: Lang; label: string }[] = [
   { lang: "hi", label: "हिन्दी" },
 ];
 
-type LoadState = { status: "idle" | "loading" } | { status: "ready"; data: BriefingResponse } | { status: "error"; message: string };
+type LoadState =
+  { status: "idle" | "loading" } | { status: "ready"; data: BriefingResponse } | { status: "error"; message: string };
 
 interface Props {
   dataMode: DataMode;
@@ -26,7 +27,13 @@ function SpeakerIcon() {
   return (
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
       <path d="M3 8v4h3l4 3.5v-11L6 8H3z" fill="currentColor" />
-      <path d="M13 7.2a4 4 0 010 5.6M15.2 5a7 7 0 010 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path
+        d="M13 7.2a4 4 0 010 5.6M15.2 5a7 7 0 010 10"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -62,9 +69,16 @@ export default function AirBriefing({ dataMode, replayId }: Props) {
     if (!data) {
       setLoad({ status: "loading" });
       try {
-        data = await getBriefing({ lang, data_mode: dataMode, ...(replayId ? { replay_id: replayId } : {}) });
+        data = await getBriefing({
+          lang,
+          data_mode: dataMode,
+          ...(replayId ? { replay_id: replayId } : {}),
+        });
       } catch (err) {
-        setLoad({ status: "error", message: err instanceof ApiError ? err.message : "The air report couldn't be loaded." });
+        setLoad({
+          status: "error",
+          message: err instanceof ApiError ? err.message : "The air report couldn't be loaded.",
+        });
         return;
       }
       fetched.current.set(lang, data);
@@ -89,47 +103,64 @@ export default function AirBriefing({ dataMode, replayId }: Props) {
   const report = load.status === "ready" && load.data.language === lang ? load.data : null;
 
   return (
-    <section className="panel-section briefing" aria-labelledby="briefing-heading">
-      <div className="briefing-head">
-        <h2 id="briefing-heading" className="briefing-heading">
-          Morning air report
-        </h2>
-        <div className="mode-options briefing-langs" role="radiogroup" aria-label="Report language">
-          {LANGS.map((l) => (
-            <label key={l.lang} className="mode-option">
-              <input type="radio" name="briefing-lang" value={l.lang} checked={lang === l.lang} onChange={() => chooseLang(l.lang)} />
-              <span lang={l.lang}>{l.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-      <p className="briefing-lede">Half a minute on today's air and the cleanest time to head out, read aloud.</p>
-      <button
-        type="button"
-        className="button button-secondary briefing-play"
-        onClick={play}
-        disabled={load.status === "loading"}
-        aria-busy={load.status === "loading"}
-      >
-        {playing ? <StopIcon /> : <SpeakerIcon />}
-        {load.status === "loading" ? "Getting the report…" : playing ? "Stop" : report?.audio_mp3_base64 ? "Play again" : "Play the report"}
-      </button>
-      {load.status === "error" && (
-        <p className="briefing-error" role="alert">
-          {load.message}
+    // A section of the "Today's air" drawer.
+    <section className="drawer-section briefing" aria-labelledby="briefing-heading">
+      <h3 id="briefing-heading" className="drawer-section-title">
+        Listen to today&rsquo;s air
+      </h3>
+      <div className="briefing-body">
+        <p className="drawer-section-lede">
+          Half a minute on how the air is and the cleanest time to head out, in English or हिन्दी.
         </p>
-      )}
-      {report && (
-        <>
-          <p className="briefing-text" lang={lang} aria-live="polite">
-            {report.text}
+        <div className="briefing-controls">
+          <div className="mode-options briefing-langs" role="radiogroup" aria-label="Report language">
+            {LANGS.map((l) => (
+              <label key={l.lang} className="mode-option">
+                <input
+                  type="radio"
+                  name="briefing-lang"
+                  value={l.lang}
+                  checked={lang === l.lang}
+                  onChange={() => chooseLang(l.lang)}
+                />
+                <span lang={l.lang}>{l.label}</span>
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="button button-secondary briefing-play"
+            onClick={play}
+            disabled={load.status === "loading"}
+            aria-busy={load.status === "loading"}
+          >
+            {playing ? <StopIcon /> : <SpeakerIcon />}
+            {load.status === "loading"
+              ? "Getting the report…"
+              : playing
+                ? "Stop"
+                : report?.audio_mp3_base64
+                  ? "Play again"
+                  : "Play the report"}
+          </button>
+        </div>
+        {load.status === "error" && (
+          <p className="briefing-error" role="alert">
+            {load.message}
           </p>
-          <p className="briefing-credit">
-            {report.voice ? `Read by ${report.voice}. ` : "Audio isn't available right now, so here are the words. "}
-            Numbers from OpenAQ stations and the CAMS forecast.
-          </p>
-        </>
-      )}
+        )}
+        {report && (
+          <>
+            <p className="briefing-text" lang={lang} aria-live="polite">
+              {report.text}
+            </p>
+            <p className="briefing-credit">
+              {report.voice ? `Read by ${report.voice}. ` : "Audio isn't available right now, so here are the words. "}
+              Numbers from OpenAQ stations and the CAMS forecast.
+            </p>
+          </>
+        )}
+      </div>
     </section>
   );
 }

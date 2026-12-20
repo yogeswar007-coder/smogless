@@ -7,6 +7,11 @@
   border-top: 1px solid var(--rule);
 }
 
+.drawer .exposure {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .exposure-title {
   font-size: var(--text-md);
   font-weight: 700;

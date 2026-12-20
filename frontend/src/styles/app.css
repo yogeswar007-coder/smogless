@@ -84,12 +84,14 @@ select:hover {
 /* ---------- App shell ---------- */
 
 .app {
+  --side-w: clamp(380px, 30vw, 440px);
   display: grid;
-  grid-template-rows: var(--header-h) minmax(0, 1fr);
-  grid-template-columns: var(--panel-w) minmax(0, 1fr);
+  grid-template-rows: var(--header-h) minmax(0, 1fr) auto;
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
   grid-template-areas:
     "header header"
-    "panel map";
+    "side map"
+    "side strip";
   height: 100%;
 }
 
@@ -176,19 +178,71 @@ select:hover {
   grid-area: map;
   position: relative;
   min-height: 0;
+  /* Everything drawn in the map (snow included) stays under the drawers. */
+  isolation: isolate;
 }
 
-.app-panel {
-  grid-area: panel;
-  /* A column, so the winter scene can rest at the bottom when there's room. */
+/* One column, fixed to the left edge: the question, then the answer. */
+.app-side {
+  grid-area: side;
+  position: relative;
   display: flex;
   flex-direction: column;
-  /* Positioned so visually hidden (absolute) children stay inside the
-     scroll area instead of stretching the page. */
-  position: relative;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border-right: 1px solid var(--rule);
+}
+
+.app-side > * {
+  flex-shrink: 0;
+}
+
+/* Once there's an answer, the trip stays pinned to the top of the column and the answer scrolls under it.
+   The extra top padding clears the lights hanging from the header. */
+@media (min-width: 821px) {
+  .app-side > .trip-compact {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding-top: 30px;
+    background: var(--surface);
+  }
+}
+
+/* The morning, fixed under the map like a scrubber. */
+.app-strip {
+  grid-area: strip;
+  position: relative;
+  z-index: 2;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+}
+
+.app-strip:empty {
+  display: none;
+}
+
+/* The map hazes over at smoggier times: a warm grey veil, densest at the foot, where smog sits. */
+.map-haze-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.map-haze {
+  --veil: 168 150 122;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(var(--veil) / 0.62), rgb(var(--veil) / 0.26) 55%, rgb(var(--veil) / 0.1));
+  opacity: calc(var(--fog, 0) * 0.9);
+  transition: opacity 600ms ease;
+}
+
+[data-theme="night"] .map-haze {
+  --veil: 176 160 132;
 }
 
 .panel-section {
@@ -200,36 +254,65 @@ select:hover {
   border-bottom: 0;
 }
 
-/* ---------- Data badge: always visible, but quiet ---------- */
+/* ---------- Today's air: the band now, and where the numbers come from ---------- */
 
-.data-badge {
+.today-button {
   margin-left: auto;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--s2);
-  font-size: var(--text-xs);
-  font-weight: 650;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.today-button:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.today-button[aria-expanded="true"] {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.today-swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.today-text {
+  display: grid;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
-.data-badge::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
+.today-band {
+  font-size: var(--text-xs);
+  font-weight: 650;
 }
 
-/* Light tints: the badge sits on the night-sky header. */
-.data-badge[data-mode="synthetic"] {
+.today-source {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Light tints: the button sits on the night-sky header. */
+.today-source[data-mode="synthetic"] {
   color: #f4c56b;
 }
 
-.data-badge[data-mode="recorded"] {
+.today-source[data-mode="recorded"] {
   color: #c4cdd8;
 }
 
-.data-badge[data-mode="live"] {
+.today-source[data-mode="live"] {
   color: #6fdcc4;
 }
 
@@ -308,27 +391,52 @@ select:hover {
   font-weight: 650;
 }
 
-/* ---------- Phones: map on top, the panel slides over it like a sheet ---------- */
+/* ---------- Phones: map on top, the column under it, then the morning ---------- */
 
 @media (max-width: 820px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--header-h) 40vh auto;
+    grid-template-rows: var(--header-h) 44vh auto auto;
     grid-template-areas:
       "header"
       "map"
-      "panel";
+      "side"
+      "strip";
     height: auto;
     min-height: 100%;
   }
 
-  .app-panel {
+  .app-side {
     z-index: 2;
     margin-top: -16px;
     overflow: visible;
     border-right: 0;
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -1px 0 var(--rule), 0 -6px 16px rgb(22 32 44 / 0.08);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -1px 0 var(--rule), 0 -8px 20px rgb(22 32 44 / 0.1);
+  }
+
+  /* With an answer, the morning sits straight under the map, like a scrubber under a video:
+     tap a time and the map you're looking at changes. The column follows. */
+  .app:has(.app-strip:not(:empty)) {
+    grid-template-areas:
+      "header"
+      "map"
+      "strip"
+      "side";
+  }
+
+  .app-strip:not(:empty) {
+    margin-top: -16px;
+    border-top: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -1px 0 var(--rule), 0 -8px 20px rgb(22 32 44 / 0.1);
+  }
+
+  .app:has(.app-strip:not(:empty)) .app-side {
+    margin-top: 0;
+    border-radius: 0;
+    border-top: 1px solid var(--rule);
+    box-shadow: none;
   }
 
   .wordmark p {
@@ -344,6 +452,18 @@ select:hover {
   }
 
   .data-badge-long {
+    display: none;
+  }
+
+  /* Phones: the band in a word or two; where the numbers come from is in the drawer. */
+  .today-button {
+    min-height: 36px;
+    padding: 4px 6px;
+    gap: 7px;
+  }
+
+  .today-band-tail,
+  .today-source {
     display: none;
   }
 }

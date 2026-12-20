@@ -8,8 +8,8 @@
 import "./RouteOptions.css";
 import type { CompareResponse, DepartureOption, RouteScore } from "../api/types";
 import { formatMinutes, routeLabel, routeRole, vsFastest } from "../lib/compare";
-import { formatDose } from "../lib/exposure";
-import { formatDistance, formatPm25 } from "../lib/format";
+import { pm25Band } from "../lib/aqi";
+import { formatDistance } from "../lib/format";
 
 interface RouteOptionsProps {
   data: CompareResponse;
@@ -40,9 +40,19 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
       a.route_id.localeCompare(b.route_id),
   );
 
+  // When every route is in the same air band, say it once above them, not on each card.
+  const bands = option.scores.flatMap((s) => (s.mean_pm25_ug_m3 === null ? [] : [pm25Band(s.mean_pm25_ug_m3)]));
+  const shared = data.routes.length > 1 && bands.length > 0 && bands.every((b) => b?.label === bands[0]?.label) ? bands[0] : null;
+
   return (
     <div className="route-options">
       <h3 className="visually-hidden">{isLoop ? "Loops" : "Routes"}</h3>
+      {shared && (
+        <p className="route-options-air">
+          <span className="route-options-swatch" style={{ background: shared.color }} aria-hidden="true" />
+          {shared.label} air on every {isLoop ? "loop" : "route"}
+        </p>
+      )}
       <ul className="route-options-list">
         {ordered.map((route) => {
           const role = routeRole(route.route_id, option);
@@ -73,11 +83,9 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
                       )
                     )}
                     <span className="route-option-distance">{formatDistance(route.distance_m)}</span>
-                    {!noEstimate && score && (
-                      <span className="route-option-dose">{formatDose(score.dose_ug!)} breathed in</span>
-                    )}
-                    {isLoop && !noEstimate && score && score.mean_pm25_ug_m3 !== null && (
-                      <span className="route-option-pm25">{formatPm25(score.mean_pm25_ug_m3)} avg</span>
+                    {/* The air in words people know from the AQI; the numbers are in "What this means for you". */}
+                    {!shared && !noEstimate && score && score.mean_pm25_ug_m3 !== null && (
+                      <span className="route-option-air">{pm25Band(score.mean_pm25_ug_m3)?.label} air</span>
                     )}
                   </span>
                   {quality && <span className="route-option-quality">{quality}</span>}

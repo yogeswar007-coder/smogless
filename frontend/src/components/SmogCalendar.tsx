@@ -35,13 +35,18 @@ function isCalendar(x: unknown): x is Calendar {
 
 /** "Wed 3 Dec" for a YYYY-MM-DD date. */
 export function shortDate(day: string): string {
-  return new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** Cleanest and worst mornings among days with enough data; null if there are none. */
-export function calendarSummary(days: CalendarDay[]): { cleanest: CalendarDay; worst: CalendarDay; counted: number } | null {
+export function calendarSummary(
+  days: CalendarDay[],
+): { cleanest: CalendarDay; worst: CalendarDay; counted: number } | null {
   const counted = days.filter((d): d is CalendarDay & { city_pm25: number } => d.city_pm25 !== null);
   if (counted.length === 0) return null;
   const cleanest = counted.reduce((a, b) => (b.city_pm25 < a.city_pm25 ? b : a));
@@ -49,8 +54,9 @@ export function calendarSummary(days: CalendarDay[]): { cleanest: CalendarDay; w
   return { cleanest, worst, counted: counted.length };
 }
 
+/** "Very poor air (245)": the AQI word first, the number for those who want it. */
 function valueWithBand(pm25: number): string {
-  return `${Math.round(pm25)} µg/m³, ${pm25Band(pm25)?.label ?? ""}`;
+  return `${pm25Band(pm25)?.label ?? "Unknown"} air (${Math.round(pm25)})`;
 }
 
 export function CalendarView({ calendar }: { calendar: Calendar }) {
@@ -64,84 +70,100 @@ export function CalendarView({ calendar }: { calendar: Calendar }) {
   const fetchedAt = new Date(calendar.fetched_at_utc);
   const fetched = Number.isNaN(fetchedAt.getTime())
     ? null
-    : new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(fetchedAt);
+    : new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Kolkata",
+      }).format(fetchedAt);
 
   return (
-    <section className="panel-section smog-calendar" aria-labelledby="smog-calendar-heading">
-      <h2 id="smog-calendar-heading" className="smog-calendar-heading">
-        December mornings
-      </h2>
-      <p className="smog-calendar-lede">
-        Measured PM2.5 between 6 and 10 AM, averaged across up to {calendar.stations.length} monitoring stations in
-        the area. Tap a day for each station.
-      </p>
-      {summary && (
-        <p className="smog-calendar-summary">
-          Cleanest so far: <strong>{shortDate(summary.cleanest.date)}</strong>, {valueWithBand(summary.cleanest.city_pm25!)}.
-          Worst: <strong>{shortDate(summary.worst.date)}</strong>, {valueWithBand(summary.worst.city_pm25!)}.
+    // A section of the "Today's air" drawer.
+    <section className="drawer-section smog-calendar" aria-labelledby="smog-calendar-heading">
+      <h3 id="smog-calendar-heading" className="drawer-section-title">
+        How smoggy has December been?
+      </h3>
+      <div className="smog-calendar-body">
+        <p className="smog-calendar-lede">
+          How smoggy each morning was between 6 and 10 AM, measured at up to {calendar.stations.length} stations nearby.
+          Tap a day for details.
         </p>
-      )}
-
-      <div className="smog-calendar-grid" role="group" aria-label="December mornings, by day">
-        {WEEKDAYS.map((w) => (
-          <span key={w} className="smog-calendar-weekday" aria-hidden="true">
-            {w.slice(0, 1)}
-          </span>
-        ))}
-        {Array.from({ length: blanks }, (_, i) => (
-          <span key={`blank-${i}`} aria-hidden="true" />
-        ))}
-        {calendar.days.map((d) => {
-          const band = d.city_pm25 === null ? null : pm25Band(d.city_pm25);
-          const label =
-            d.city_pm25 === null ? `${shortDate(d.date)}: not enough data` : `${shortDate(d.date)}: ${valueWithBand(d.city_pm25)}`;
-          return (
-            <button
-              key={d.date}
-              type="button"
-              className="smog-day"
-              data-empty={d.city_pm25 === null || undefined}
-              aria-pressed={picked === d.date}
-              aria-label={label}
-              title={label}
-              style={band ? ({ "--band": band.color } as CSSProperties) : undefined}
-              onClick={() => setPicked(picked === d.date ? null : d.date)}
-            >
-              <span className="smog-day-date">{Number(d.date.slice(8))}</span>
-              <span className="smog-day-value">{d.city_pm25 === null ? "–" : Math.round(d.city_pm25)}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {day && (
-        <div className="smog-calendar-detail" aria-live="polite">
-          <p className="smog-calendar-detail-head">
-            <strong>{shortDate(day.date)}</strong>:{" "}
-            {day.city_pm25 === null
-              ? `not enough data (${day.station_count} of the needed 3 stations had a full morning)`
-              : `${valueWithBand(day.city_pm25)}, averaged over ${day.station_count} stations`}
+        {summary && (
+          <p className="smog-calendar-summary">
+            Cleanest so far: <strong>{shortDate(summary.cleanest.date)}</strong>,{" "}
+            {valueWithBand(summary.cleanest.city_pm25!)}. Worst: <strong>{shortDate(summary.worst.date)}</strong>,{" "}
+            {valueWithBand(summary.worst.city_pm25!)}.
           </p>
-          {day.station_count > 0 && (
-            <ul className="smog-calendar-stations">
-              {Object.entries(day.stations)
-                .sort((a, b) => b[1] - a[1])
-                .map(([id, value]) => (
-                  <li key={id}>
-                    <span className="smog-station-swatch" style={{ background: pm25Band(value)?.color }} aria-hidden="true" />
-                    <span className="smog-station-name">{names.get(id) ?? id}</span>
-                    <span className="smog-station-value">{Math.round(value)}</span>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </div>
-      )}
+        )}
 
-      <p className="smog-calendar-credit">
-        Readings from fixed monitoring stations via OpenAQ. Colours are India's AQI bands for PM2.5, a guide for
-        4-hour averages.{fetched && ` Updated ${fetched} IST.`}
-      </p>
+        <div className="smog-calendar-grid" role="group" aria-label="December mornings, by day">
+          {WEEKDAYS.map((w) => (
+            <span key={w} className="smog-calendar-weekday" aria-hidden="true">
+              {w.slice(0, 1)}
+            </span>
+          ))}
+          {Array.from({ length: blanks }, (_, i) => (
+            <span key={`blank-${i}`} aria-hidden="true" />
+          ))}
+          {calendar.days.map((d) => {
+            const band = d.city_pm25 === null ? null : pm25Band(d.city_pm25);
+            const label =
+              d.city_pm25 === null
+                ? `${shortDate(d.date)}: not enough data`
+                : `${shortDate(d.date)}: ${valueWithBand(d.city_pm25)}`;
+            return (
+              <button
+                key={d.date}
+                type="button"
+                className="smog-day"
+                data-empty={d.city_pm25 === null || undefined}
+                aria-pressed={picked === d.date}
+                aria-label={label}
+                title={label}
+                style={band ? ({ "--band": band.color } as CSSProperties) : undefined}
+                onClick={() => setPicked(picked === d.date ? null : d.date)}
+              >
+                <span className="smog-day-date">{Number(d.date.slice(8))}</span>
+                <span className="smog-day-value">{d.city_pm25 === null ? "–" : Math.round(d.city_pm25)}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {day && (
+          <div className="smog-calendar-detail" aria-live="polite">
+            <p className="smog-calendar-detail-head">
+              <strong>{shortDate(day.date)}</strong>:{" "}
+              {day.city_pm25 === null
+                ? `not enough data (${day.station_count} of the needed 3 stations had a full morning)`
+                : `${valueWithBand(day.city_pm25)}, averaged over ${day.station_count} stations`}
+            </p>
+            {day.station_count > 0 && (
+              <ul className="smog-calendar-stations">
+                {Object.entries(day.stations)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([id, value]) => (
+                    <li key={id}>
+                      <span
+                        className="smog-station-swatch"
+                        style={{ background: pm25Band(value)?.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="smog-station-name">{names.get(id) ?? id}</span>
+                      <span className="smog-station-value">{Math.round(value)}</span>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        <p className="smog-calendar-credit">
+          Numbers are morning PM2.5 in µg/m³ from fixed monitoring stations via OpenAQ. Colours are India's AQI bands
+          for PM2.5, a guide for 4-hour averages.{fetched && ` Updated ${fetched} IST.`}
+        </p>
+      </div>
     </section>
   );
 }

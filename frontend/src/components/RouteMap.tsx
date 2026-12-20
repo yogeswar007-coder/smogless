@@ -355,7 +355,7 @@ export default function RouteMap(props: RouteMapProps) {
           container: containerRef.current,
           style,
           bounds: bbox,
-          fitBoundsOptions: { padding: 40 },
+          fitBoundsOptions: { padding: { top: 40, bottom: 40, right: 40, left: 40 } },
           maxBounds: padBBox(bbox, 0.6),
           minZoom: 11,
           maxZoom: 18,
@@ -366,7 +366,8 @@ export default function RouteMap(props: RouteMapProps) {
         });
         map = m;
         m.touchZoomRotate.disableRotation();
-        m.addControl(new NavigationControl({ showCompass: false }), "top-left");
+        // Top right: the planner floats over the map's left side.
+        m.addControl(new NavigationControl({ showCompass: false }), "top-right");
         m.on("load", () => {
           addOverlayLayers(m, bbox, PALETTE[latest.current.theme]);
           bindMapEvents(m, latest);
@@ -595,7 +596,7 @@ export default function RouteMap(props: RouteMapProps) {
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !tripEmpty) return;
-    map.fitBounds(bbox, { padding: 40, duration: 600 });
+    map.fitBounds(bbox, { padding: { top: 40, bottom: 40, right: 40, left: 40 }, duration: 600 });
     // Runs when the trip becomes empty, not on every bbox identity change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, tripEmpty]);
@@ -786,7 +787,7 @@ function MapLegend({ roles, isLoop, indoor, indoorPath }: { roles: Set<RouteRole
           >
             212
           </span>
-          Air station reading (PM2.5)
+          Air station reading
         </li>
         {indoor && (
           <li>

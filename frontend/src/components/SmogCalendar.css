@@ -1,14 +1,8 @@
 /* ---------- December mornings ---------- */
 
-.smog-calendar {
+.smog-calendar-body {
   display: grid;
   gap: var(--s3);
-}
-
-.smog-calendar-heading {
-  font-size: var(--text-lg);
-  font-weight: 750;
-  letter-spacing: -0.02em;
 }
 
 .smog-calendar-lede,

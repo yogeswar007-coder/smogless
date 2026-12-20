@@ -18,7 +18,9 @@ import { schoolPlan } from "./components/ArrivalPlanner";
 import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/IndoorPlaces";
 import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt, formatTargetKm, pickNextLoopSeed } from "./lib/compare";
-import AirFooter from "./components/AirFooter";
+import AirFooter, { medianReading } from "./components/AirFooter";
+import Drawer, { type DrawerId } from "./components/Drawer";
+import { pm25Band } from "./lib/aqi";
 import RunningCompanion from "./components/RunningCompanion";
 import SmogCalendar from "./components/SmogCalendar";
 import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
@@ -47,15 +49,29 @@ function badgeText(mode: DataMode, anchorUtc: string): ReactNode {
   }
 }
 
-function DataBadge({ context }: { context: ContextState }) {
+/**
+ * The header's way into today's air: the band most of the zone is breathing,
+ * and underneath, where the numbers come from (live, recorded or demo).
+ */
+function TodayButton({ context, open, onOpen }: { context: ContextState; open: boolean; onOpen: () => void }) {
   if (context.status !== "ready") return null;
-  const { data_mode, anchor_utc } = context.data;
+  const { data_mode, anchor_utc, stations } = context.data;
+  const typical = medianReading(stations.map((s) => s.pm25_ug_m3).filter((v): v is number => v !== null));
+  const band = pm25Band(typical);
   return (
-    <p className="data-badge" data-mode={data_mode}>
-      <span className="visually-hidden">Data source: </span>
-      {/* One span, so the badge's flex gap doesn't split the words apart. */}
-      <span>{badgeText(data_mode, anchor_utc)}</span>
-    </p>
+    <button type="button" className="today-button" aria-haspopup="dialog" aria-expanded={open} onClick={onOpen}>
+      <span className="today-swatch" style={{ background: band?.color ?? "transparent" }} aria-hidden="true" />
+      <span className="today-text">
+        <span className="today-band">
+          {band ? band.label : "Today’s"}
+          <span className="today-band-tail"> air{band ? " now" : ""}</span>
+        </span>
+        <span className="today-source" data-mode={data_mode}>
+          <span className="visually-hidden">Data source: </span>
+          {badgeText(data_mode, anchor_utc)}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -100,6 +116,10 @@ export default function App() {
   const [school, setSchool] = useState<string | null>(LINK.school && SCHOOL_TIMES.includes(LINK.school) ? LINK.school : null);
   const [snow, setSnow] = useSnowSetting();
   const [theme, setTheme] = useTheme();
+  const [drawer, setDrawer] = useState<DrawerId | null>(null);
+  // Where the answer puts its time strip (under the map) and its haze (over the map).
+  const [stripSlot, setStripSlot] = useState<HTMLElement | null>(null);
+  const [hazeSlot, setHazeSlot] = useState<HTMLElement | null>(null);
   /** False until the shared link has been applied, so we don't overwrite it first. */
   const linkApplied = useRef(false);
   /** Departure time from the link, applied once results arrive. */
@@ -614,11 +634,23 @@ export default function App() {
       indoorTrips={indoorTrips}
       onToggleIndoor={toggleIndoor}
       onDemoTrip={runDemoTrip}
+      drawer={drawer}
+      onDrawer={setDrawer}
+      stripSlot={stripSlot}
+      hazeSlot={hazeSlot}
     />
   ) : null;
 
+  // A new answer (or none) closes whatever was open about the old one; today's air stays.
+
+  useEffect(() => {
+    setDrawer((open) => (open === "today" ? open : null));
+  }, [state.compare.status, results]);
+
+  const answering = !!context && state.compare.status !== "idle";
+
   return (
-    <div className="app" data-theme={theme}>
+    <div className="app" data-theme={theme} data-answering={answering || undefined}>
       <header className="app-header">
         <div className="wordmark">
           <h1>
@@ -631,15 +663,18 @@ export default function App() {
           </h1>
           <p>Breathe less smog on your morning walk, run or ride.</p>
         </div>
-        <DataBadge context={state.context} />
+        <TodayButton
+          context={state.context}
+          open={drawer === "today"}
+          onOpen={() => setDrawer(drawer === "today" ? null : "today")}
+        />
         <ThemeToggle theme={theme} onChange={setTheme} />
         <SnowToggle on={snow} onChange={setSnow} />
         <Lights />
       </header>
-      {snow && <Snowfall />}
 
-      {/* The planner comes first in reading order and sits on the left, as in map apps people know. */}
-      <aside className="app-panel" aria-label="Trip planner">
+      {/* One column, read top to bottom: the trip, then the answer, then the way to go. */}
+      <aside className="app-side" aria-label="Trip planner">
         {state.context.status === "loading" && (
           <div className="panel-section status" role="status">
             <p>Loading air-quality data for the pilot zone…</p>
@@ -664,71 +699,98 @@ export default function App() {
         )}
 
         {context && (
-          <>
-            <TripControls
-              landmarks={context.landmarks}
-              modes={context.modes}
-              tripType={state.tripType}
-              targetDistanceM={state.targetDistanceM}
-              start={state.start}
-              end={state.end}
-              mode={state.mode}
-              picking={state.picking}
-              notice={state.notice}
-              comparing={state.compare.status === "loading"}
-              showIntro={showIntro}
-              collapsed={state.compare.status === "ready" || state.compare.status === "loading"}
-              onChangeTrip={() => {
-                // Edit the trip: places and Walk/Run stay filled in, only the old results go.
-                cancelInFlight();
-                dispatch({ type: "trip_edit" });
-              }}
-              demoTrip={demoTrip}
-              onDemoTrip={runDemoTrip}
-              onDemoLoop={runDemoLoop}
-              onDemoMystery={runDemoMystery}
-              onTripType={(tripType) => {
-                cancelInFlight();
-                if (isLoopTrip(tripType)) setSchool(null);
-                dispatch({ type: "trip_type_set", tripType });
-              }}
-              onTargetDistance={(distanceM) => {
-                cancelInFlight();
-                dispatch({ type: "target_distance_set", distanceM });
-              }}
-              onPick={(which) => dispatch({ type: "picking_set", which })}
-              onLandmark={handleLandmark}
-              onPlace={handlePlace}
-              bbox={context.pilot.bbox}
-              onRemoveEndpoint={removeEndpoint}
-              onLocate={locateStart}
-              locating={locating}
-              onSwap={() => {
-                cancelInFlight();
-                dispatch({ type: "endpoints_swapped" });
-              }}
-              onClearTrip={() => {
-                cancelInFlight();
-                dispatch({ type: "trip_cleared" });
-              }}
-              onMode={(mode) => {
-                cancelInFlight();
-                dispatch({ type: "mode_set", mode });
-              }}
-              school={school}
-              onSchool={changeSchool}
-              onCompare={compareCurrent}
-              when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
-              whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
-            />
-            {/* Measured December mornings: a static file, so it also shows with sample data. */}
-            {(state.compare.status === "idle" || state.compare.status === "error") && <SmogCalendar />}
-            {comparison}
-            <AirFooter context={context} results={results} />
-          </>
+          <TripControls
+            landmarks={context.landmarks}
+            modes={context.modes}
+            tripType={state.tripType}
+            targetDistanceM={state.targetDistanceM}
+            start={state.start}
+            end={state.end}
+            mode={state.mode}
+            picking={state.picking}
+            notice={state.notice}
+            comparing={state.compare.status === "loading"}
+            showIntro={showIntro}
+            collapsed={state.compare.status === "ready" || state.compare.status === "loading"}
+            onChangeTrip={() => {
+              // Edit the trip: places and Walk/Run stay filled in, only the old results go.
+              cancelInFlight();
+              dispatch({ type: "trip_edit" });
+            }}
+            demoTrip={demoTrip}
+            onDemoTrip={runDemoTrip}
+            onDemoLoop={runDemoLoop}
+            onDemoMystery={runDemoMystery}
+            onTripType={(tripType) => {
+              cancelInFlight();
+              if (isLoopTrip(tripType)) setSchool(null);
+              dispatch({ type: "trip_type_set", tripType });
+            }}
+            onTargetDistance={(distanceM) => {
+              cancelInFlight();
+              dispatch({ type: "target_distance_set", distanceM });
+            }}
+            onPick={(which) => dispatch({ type: "picking_set", which })}
+            onLandmark={handleLandmark}
+            onPlace={handlePlace}
+            bbox={context.pilot.bbox}
+            onRemoveEndpoint={removeEndpoint}
+            onLocate={locateStart}
+            locating={locating}
+            onSwap={() => {
+              cancelInFlight();
+              dispatch({ type: "endpoints_swapped" });
+            }}
+            onClearTrip={() => {
+              cancelInFlight();
+              dispatch({ type: "trip_cleared" });
+            }}
+            onMode={(mode) => {
+              cancelInFlight();
+              dispatch({ type: "mode_set", mode });
+            }}
+            school={school}
+            onSchool={changeSchool}
+            onCompare={compareCurrent}
+            when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
+            whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
+          />
         )}
-        <WinterScene />
+        {answering && comparison}
+        {/* The running companion: one more row at the foot of the column; it opens to the side. */}
+        {context && (
+          <div className="side-companion">
+            <RunningCompanion
+              context={context}
+              data={results}
+              slot={state.slot}
+              selectedRouteId={state.selectedRouteId}
+              canPlay={!usingFixtures}
+              canMystery={context.data_mode === "live" && !usingFixtures && state.compare.status !== "loading"}
+              onMystery={(distance) => {
+                const landmark = landmarkById(context, "india-gate") ?? context.landmarks[0];
+                const start = state.start ?? (landmark ? { coord: landmark.coord, landmarkId: landmark.id } : null);
+                if (start) discoverMystery(start, distance);
+              }}
+              onApply={(slot, routeId) => {
+                dispatch({ type: "slot_set", slot });
+                dispatch({ type: "route_selected", routeId });
+              }}
+            />
+          </div>
+        )}
       </aside>
+
+      {/* The morning, under the map: the answer draws its time strip here (a portal), like a scrubber. */}
+      {answering && <section className="app-strip" ref={setStripSlot} aria-label="When to leave" />}
+
+      {context && drawer === "today" && (
+        <Drawer title="Today’s air" onClose={() => setDrawer(null)}>
+          <WinterScene />
+          <AirFooter context={context} results={results} />
+          <SmogCalendar />
+        </Drawer>
+      )}
 
       <main className="app-map">
         {context && (
@@ -758,18 +820,11 @@ export default function App() {
             />
           </MapBoundary>
         )}
+        {/* The answer hazes the map over at smoggier times (a portal target). */}
+        <div className="map-haze-slot" ref={setHazeSlot} />
         {context && <Frost />}
+        {snow && <Snowfall />}
       </main>
-      {context && <RunningCompanion
-        context={context} data={results} slot={state.slot} selectedRouteId={state.selectedRouteId}
-        canPlay={!usingFixtures} canMystery={context.data_mode === "live" && !usingFixtures && state.compare.status !== "loading"}
-        onMystery={(distance) => {
-          const landmark = landmarkById(context, "india-gate") ?? context.landmarks[0];
-          const start = state.start ?? (landmark ? { coord: landmark.coord, landmarkId: landmark.id } : null);
-          if (start) discoverMystery(start, distance);
-        }}
-        onApply={(slot, routeId) => { dispatch({ type: "slot_set", slot }); dispatch({ type: "route_selected", routeId }); }}
-      />}
     </div>
   );
 }

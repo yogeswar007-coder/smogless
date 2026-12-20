@@ -6,10 +6,13 @@
  * time: how much more or less pollution you'd breathe than at the time you
  * picked, on the chosen route. The lowest time is marked. No axis, no units.
  *
+ * Behind each time, haze rises from the ground as high as that time's smog:
+ * the sky of the morning with its smog, so the cleanest time reads at a glance.
+ *
  * It behaves as a radio group: one time is selected, arrow keys move it.
  */
 import "./TimeStrip.css";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent } from "react";
 import type { CompareResponse } from "../api/types";
 import { formatDateIST, formatTimeIST } from "../lib/format";
 import { daylightAt, sunriseBetween } from "../lib/sun";
@@ -27,6 +30,8 @@ interface TimeStripProps {
   advice: { text: string; slot: number } | null;
   /** The morning these times are on: "today", "tomorrow" or "Fri, 18 Dec". */
   morning: string;
+  /** Per slot, 0–1: how high the haze reaches (this route's smog, relative across the morning); null = unknown. */
+  haze?: (number | null)[];
   onSlot: (slot: number) => void;
 }
 
@@ -43,7 +48,8 @@ function changeLabel(change: number | null, picked: boolean, best: boolean): str
   if (picked) return best ? "your pick, least pollution" : "your pick";
   if (change === null) return "no estimate";
   const rounded = Math.round(change);
-  const what = rounded === 0 ? "about the same pollution" : `${Math.abs(rounded)}% ${rounded < 0 ? "less" : "more"} pollution`;
+  const what =
+    rounded === 0 ? "about the same pollution" : `${Math.abs(rounded)}% ${rounded < 0 ? "less" : "more"} pollution`;
   return `${what}${best ? ", the least of any time" : ""}`;
 }
 
@@ -60,7 +66,17 @@ function sunrisePosition(times: Date[], center: [number, number]): { at: Date; s
   return { at: rise, share: (index + 0.5) / times.length };
 }
 
-export default function TimeStrip({ data, slot, changes, bestSlot, center, advice, morning, onSlot }: TimeStripProps) {
+export default function TimeStrip({
+  data,
+  slot,
+  changes,
+  bestSlot,
+  center,
+  advice,
+  morning,
+  haze,
+  onSlot,
+}: TimeStripProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const times = data.options.map((o) => new Date(o.departure_utc));
   const sunrise = sunrisePosition(times, center);
@@ -88,17 +104,16 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
         <div>
           <h3 id="time-strip-label" className="time-strip-title">
             When to leave {morning === "today" || morning === "tomorrow" ? morning : `on ${morning}`}
-            {times.length > 0 && formatDateIST(times[0]!.toISOString()) !== formatDateIST(times[times.length - 1]!.toISOString()) && ` through ${formatDateIST(times[times.length - 1]!.toISOString())}`}
+            {times.length > 0 &&
+              formatDateIST(times[0]!.toISOString()) !== formatDateIST(times[times.length - 1]!.toISOString()) &&
+              ` through ${formatDateIST(times[times.length - 1]!.toISOString())}`}
           </h3>
           <p className="time-strip-key">
-            Pollution you&rsquo;d breathe, compared with leaving at {formatTimeIST(data.options[slot]?.departure_utc ?? "")}
+            {haze ? "The higher the haze, the more smog you’d breathe" : "Smog you’d breathe"}, compared with leaving at{" "}
+            {formatTimeIST(data.options[slot]?.departure_utc ?? "")}.
+            {/* Live morning values are projected, not measured: say so next to them. */}
+            {data.data_mode === "live" && ` A forecast from today’s ${formatTimeIST(data.anchor_utc)} readings.`}
           </p>
-          {/* Live morning values are projected, not measured: say so next to them. */}
-          {data.data_mode === "live" && (
-            <p className="time-strip-key">
-              Forecast: estimated from {formatTimeIST(data.anchor_utc)} station readings and the CAMS air forecast.
-            </p>
-          )}
         </div>
         {advice && (
           <button type="button" className="time-strip-advice" onClick={() => onSlot(advice.slot)}>
@@ -108,7 +123,12 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
       </div>
 
       <div className="time-strip-track">
-        <div role="radiogroup" aria-labelledby="time-strip-label" className="time-strip-cells" style={{ gridTemplateColumns: `repeat(${times.length}, minmax(0, 1fr))` }}>
+        <div
+          role="radiogroup"
+          aria-labelledby="time-strip-label"
+          className="time-strip-cells"
+          style={{ gridTemplateColumns: `repeat(${times.length}, minmax(0, 1fr))` }}
+        >
           {times.map((t, i) => {
             const change = changes[i] ?? null;
             const selected = i === slot;
@@ -132,6 +152,13 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
                 onClick={() => onSlot(i)}
                 onKeyDown={(e) => move(e, i)}
               >
+                {haze?.[i] != null && (
+                  <span
+                    className="time-cell-haze"
+                    style={{ "--h": haze[i]!.toFixed(3), "--i": i } as CSSProperties}
+                    aria-hidden="true"
+                  />
+                )}
                 <span className="time-cell-time">{formatTimeIST(t.toISOString())}</span>
                 <span className="time-cell-delta">{changeText(change, selected, best) || "\u00a0"}</span>
               </button>
@@ -140,7 +167,11 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
         </div>
 
         {sunrise && (
-          <div className="time-strip-sunrise" style={{ left: `${(sunrise.share * 100).toFixed(2)}%` }} aria-hidden="true">
+          <div
+            className="time-strip-sunrise"
+            style={{ left: `${(sunrise.share * 100).toFixed(2)}%` }}
+            aria-hidden="true"
+          >
             <span className="time-strip-sunrise-label">Sunrise {formatTimeIST(sunrise.at.toISOString())}</span>
           </div>
         )}

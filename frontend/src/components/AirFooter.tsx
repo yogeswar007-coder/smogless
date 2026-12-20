@@ -26,7 +26,7 @@ interface AirFooterProps {
 }
 
 /** The middle station reading: what most of the zone is breathing. */
-function medianReading(values: number[]): number | null {
+export function medianReading(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -65,7 +65,7 @@ export default function AirFooter({ context, results }: AirFooterProps) {
   );
 
   return (
-    <footer className="panel-section air-footer">
+    <section className="drawer-section air-footer" aria-label="Air right now">
       {typical !== null ? (
         <p className="air-footer-now">
           <span className="air-footer-band">
@@ -178,6 +178,6 @@ export default function AirFooter({ context, results }: AirFooterProps) {
           </form>
         </div>
       </dialog>
-    </footer>
+    </section>
   );
 }

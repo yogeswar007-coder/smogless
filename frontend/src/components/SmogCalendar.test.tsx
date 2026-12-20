@@ -34,10 +34,10 @@ describe("December smog calendar", () => {
 
   it("shows each morning with its value and band, and says when there isn't enough data", () => {
     const html = renderToStaticMarkup(<CalendarView calendar={calendar} />);
-    expect(html).toContain("December mornings");
-    expect(html).toContain('aria-label="Tue, 1 Dec: 245 µg/m³, Very poor"');
+    expect(html).toContain("How smoggy has December been?");
+    expect(html).toContain('aria-label="Tue, 1 Dec: Very poor air (245)"');
     expect(html).toContain('aria-label="Wed, 2 Dec: not enough data"');
-    expect(html).toContain("Cleanest so far: <strong>Thu, 3 Dec</strong>, 119 µg/m³, Poor.");
+    expect(html).toContain("Cleanest so far: <strong>Thu, 3 Dec</strong>, Poor air (119).");
     // 1 December 2026 is a Tuesday: one blank square before it in a Monday-first week.
     expect(html.match(/<span aria-hidden="true"><\/span>/g)?.length).toBe(1);
   });

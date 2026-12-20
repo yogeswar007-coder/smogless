@@ -2,7 +2,9 @@
  * Trip setup: start, destination, travel mode and the Compare action.
  *
  * Every map interaction has a keyboard equivalent here: a search box for each
- * endpoint (preset places plus addresses) and native radio buttons for the mode.
+ * endpoint (preset places plus addresses). The rest of the trip reads as one
+ * sentence of native dropdowns ("Run a 5 km loop, leaving tomorrow from 06:00"),
+ * so only what applies to this kind of trip is on screen.
  */
 import "./TripControls.css";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -65,24 +67,30 @@ export const SCHOOL_TIMES = ["07:30", "07:45", "08:00", "08:15", "08:30"];
 const DEFAULT_SCHOOL_TIME = "08:00";
 
 /**
- * "School walk": the same comparison, planned around when school starts.
- * Turning it on picks Walk and an earlier start, and the results open on
- * "Getting to school on time".
+ * School run: the same comparison, planned around when school starts. Ticking it
+ * picks Walk and an earlier start, and the results open on "Getting to school
+ * on time". One-way trips only: a loop has no school to reach.
  */
-function SchoolField({ school, onSchool }: { school: string | null; onSchool: (start: string | null) => void }) {
+function SchoolLine({ school, onSchool }: { school: string | null; onSchool: (start: string | null) => void }) {
   return (
-    <div className="school-field" data-on={!!school || undefined}>
+    <div className="school-row" data-active={school ? "true" : undefined}>
       <label className="school-toggle">
-        <input type="checkbox" role="switch" checked={!!school} onChange={(e) => onSchool(e.target.checked ? DEFAULT_SCHOOL_TIME : null)} />
-        <span className="school-toggle-text">
-          <span className="school-toggle-title">School walk</span>
-          <span className="school-toggle-detail">Get there before school starts, breathing the least smog</span>
+        <span className="school-toggle-copy">
+          <span className="school-toggle-title">School run</span>
+          <span className="school-toggle-hint">Plan around the morning bell</span>
         </span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="switch-input"
+          checked={!!school}
+          onChange={(e) => onSchool(e.target.checked ? DEFAULT_SCHOOL_TIME : null)}
+        />
       </label>
       {school && (
-        <label className="school-start">
-          School starts at
-          <select value={school} onChange={(e) => onSchool(e.target.value)}>
+        <label className="school-bell">
+          <span className="school-bell-label">School starts at</span>
+          <select className="school-bell-select" value={school} onChange={(e) => onSchool(e.target.value)}>
             {SCHOOL_TIMES.map((t) => (
               <option key={t} value={t}>
                 {t}
@@ -105,8 +113,8 @@ export interface WhenChoice {
 }
 
 /**
- * "Leaving [Tomorrow] from [06:00]": a ride app's pickup time. The eight
- * compared departures start here, every 30 minutes.
+ * Day and start time for the eight compared departures (every 30 minutes),
+ * presented as a paired two-cell control matching the endpoints card above it.
  */
 function WhenField({ when }: { when: WhenChoice }) {
   const days = windowChoices(when.earliest, when.latest);
@@ -122,32 +130,108 @@ function WhenField({ when }: { when: WhenChoice }) {
     when.onChange(`${next}T${target.times.includes(chosen) ? chosen : target.times[0]}`);
   };
   return (
-    <div className="when-field" role="group" aria-labelledby="when-label">
-      <span id="when-label" className="when-label">
-        Leaving
-      </span>
-      <select aria-label="Leaving day" value={day.date} onChange={(e) => pickDay(e.target.value)}>
-        {days.map((d) => (
-          <option key={d.date} value={d.date}>
-            {d.label}
-          </option>
-        ))}
-      </select>
-      <span className="when-from">from</span>
-      <select aria-label="Leaving time" value={chosen} onChange={(e) => when.onChange(`${day.date}T${e.target.value}`)}>
-        {times.map((t) => (
-          <option key={t} value={t}>
-            {t}
-          </option>
-        ))}
-      </select>
+    <div className="when-card">
+      <label className="when-cell">
+        <span className="when-cell-label">Day</span>
+        <select
+          className="when-select"
+          aria-label="Leaving day"
+          value={day.date}
+          onChange={(e) => pickDay(e.target.value)}
+        >
+          {days.map((d) => (
+            <option key={d.date} value={d.date}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="when-cell">
+        <span className="when-cell-label">Leave from</span>
+        <select
+          className="when-select when-select-time"
+          aria-label="Leaving time"
+          value={chosen}
+          onChange={(e) => when.onChange(`${day.date}T${e.target.value}`)}
+        >
+          {times.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
 
-const MODE_NAME: Record<Mode, string> = { walk: "Walk", run: "Run", cycle: "Cycle" };
-const MODE_VERB: Record<Mode, string> = { walk: "walking", run: "running", cycle: "cycling" };
-const MODE_GERUND: Record<Mode, string> = { walk: "Walking", run: "Running", cycle: "Cycling" };
+function ModeIcon({ mode }: { mode: Mode }) {
+  if (mode === "walk") {
+    return (
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        <circle cx="10.5" cy="4" r="1.6" fill="currentColor" />
+        <path
+          d="M9.8 7.2l-1.4 4.2 3.2 2.4.8 3.7M8.4 11.4L6.2 17.5M12.8 9.8l-2.6-2.4-2.8 1.8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (mode === "run") {
+    return (
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        <circle cx="12.5" cy="4" r="1.6" fill="currentColor" />
+        <path
+          d="M11 7.2l-2.2 3.6 3.4 2.2-1 4.5M8.8 10.8L5.2 14M6.5 8.8l2.5-1.6h2.8l2.2 2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <circle cx="5.2" cy="14" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="14.8" cy="14" r="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M5.2 14l3.5-5.5h3.8L14.8 14M8.7 8.5L10.4 14M11.6 6h2.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const MODE_NAME: Record<Mode, string> = {
+  walk: "Walk",
+  run: "Run",
+  cycle: "Cycle",
+};
+const TRIP_TYPES: { type: UiTripType; label: string }[] = [
+  { type: "point_to_point", label: "One way" },
+  { type: "loop", label: "Round trip" },
+  { type: "mystery", label: "Mystery run" },
+];
+const MODE_VERB: Record<Mode, string> = {
+  walk: "walking",
+  run: "running",
+  cycle: "cycling",
+};
+const MODE_GERUND: Record<Mode, string> = {
+  walk: "Walking",
+  run: "Running",
+  cycle: "Cycling",
+};
 
 function formatCoord([lon, lat]: [number, number]): string {
   return `${lat.toFixed(4)}° N, ${lon.toFixed(4)}° E`;
@@ -165,7 +249,14 @@ function CrosshairIcon() {
 function BackIcon() {
   return (
     <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-      <path d="M12.5 4.5L7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M12.5 4.5L7 10l5.5 5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -220,7 +311,12 @@ function RemoveIcon() {
 function PinIcon() {
   return (
     <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-      <path d="M10 18s5.5-5.2 5.5-9.5a5.5 5.5 0 10-11 0C4.5 12.8 10 18 10 18z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M10 18s5.5-5.2 5.5-9.5a5.5 5.5 0 10-11 0C4.5 12.8 10 18 10 18z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
       <circle cx="10" cy="8.5" r="1.8" fill="currentColor" />
     </svg>
   );
@@ -231,7 +327,13 @@ const SEARCH_DELAY_MS = 300;
 const MIN_QUERY = 2;
 
 type Suggestion =
-  | { key: string; kind: "landmark"; title: string; detail: string; landmarkId: string }
+  | {
+      key: string;
+      kind: "landmark";
+      title: string;
+      detail: string;
+      landmarkId: string;
+    }
   | { key: string; kind: "place"; title: string; detail: string; place: Place };
 
 type SearchState = { status: "idle" | "searching" | "done" } | { status: "error"; message: string };
@@ -241,7 +343,19 @@ type SearchState = { status: "idle" | "searching" | "done" } | { status: "error"
  * Suggestions: the preset places that match, then addresses from Amazon
  * Location Service. Keyboard: arrows move, Enter picks, Escape closes.
  */
-function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox, school }: EndpointFieldProps) {
+function EndpointField({
+  which,
+  labelOverride,
+  endpoint,
+  landmarks,
+  picking,
+  onPick,
+  onLandmark,
+  onPlace,
+  onRemove,
+  bbox,
+  school,
+}: EndpointFieldProps) {
   const id = `endpoint-${which}`;
   const listId = `${id}-options`;
   const label = labelOverride ?? (which === "start" ? "Start" : "Destination");
@@ -300,18 +414,24 @@ function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onP
     // bbox is fixed for the session; only the typed text starts a new search.
   }, [typed]);
 
-  const suggestions: Suggestion[] = editing && !untouched
-    ? [
-        ...matchingLandmarks(typed, landmarks).map((l) => ({
-          key: `l-${l.id}`,
-          kind: "landmark" as const,
-          title: l.name,
-          detail: "",
-          landmarkId: l.id,
-        })),
-        ...places.map((p, i) => ({ key: `p-${i}-${p.id}`, kind: "place" as const, ...placeLabel(p), place: p })),
-      ]
-    : [];
+  const suggestions: Suggestion[] =
+    editing && !untouched
+      ? [
+          ...matchingLandmarks(typed, landmarks).map((l) => ({
+            key: `l-${l.id}`,
+            kind: "landmark" as const,
+            title: l.name,
+            detail: "",
+            landmarkId: l.id,
+          })),
+          ...places.map((p, i) => ({
+            key: `p-${i}-${p.id}`,
+            kind: "place" as const,
+            ...placeLabel(p),
+            place: p,
+          })),
+        ]
+      : [];
   const open = editing && !untouched && (suggestions.length > 0 || typed.length >= MIN_QUERY);
 
   const close = () => {
@@ -359,7 +479,12 @@ function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onP
           : `${suggestions.length} ${suggestions.length === 1 ? "place" : "places"} found`;
 
   return (
-    <div className="endpoint-field" data-which={which} data-picking={picking || undefined} data-open={open || undefined}>
+    <div
+      className="endpoint-field"
+      data-which={which}
+      data-picking={picking || undefined}
+      data-open={open || undefined}
+    >
       <span className="endpoint-glyph" aria-hidden="true" />
       <div className="endpoint-field-input">
         <label htmlFor={id} className="endpoint-field-label">
@@ -378,7 +503,9 @@ function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onP
           aria-controls={listId}
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           className="endpoint-search"
-          placeholder={picking ? "Search, or tap the map" : school ? "Search for the school" : "Search a place or address"}
+          placeholder={
+            picking ? "Search, or tap the map" : school ? "Search for the school" : "Search a place or address"
+          }
           value={editing && !untouched ? query : current}
           onFocus={(e) => {
             // Keep the chosen place in the box, selected: typing replaces it, leaving keeps it.
@@ -438,7 +565,13 @@ function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onP
       {open && (
         <div className="place-menu">
           {/* Clicking an option must not blur the input first, or the menu closes before the click lands. */}
-          <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="place-options" onMouseDown={(e) => e.preventDefault()}>
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={`${label} suggestions`}
+            className="place-options"
+            onMouseDown={(e) => e.preventDefault()}
+          >
             {suggestions.map((s, i) => (
               <li
                 key={s.key}
@@ -496,7 +629,20 @@ export function endpointName(endpoint: Endpoint | null, landmarks: Landmark[]): 
 }
 
 export default function TripControls(props: TripControlsProps) {
-  const { landmarks, modes, tripType, targetDistanceM, start, end, mode, picking, notice, comparing, showIntro, demoTrip } = props;
+  const {
+    landmarks,
+    modes,
+    tripType,
+    targetDistanceM,
+    start,
+    end,
+    mode,
+    picking,
+    notice,
+    comparing,
+    showIntro,
+    demoTrip,
+  } = props;
   const isLoop = isLoopTrip(tripType);
   const isMystery = tripType === "mystery";
   const targetLabel = formatTargetKm(targetDistanceM);
@@ -562,45 +708,25 @@ export default function TripControls(props: TripControlsProps) {
       {showIntro && (
         <p className="trip-lede">
           {isMystery
-            ? "Pick a starting spot and 3 km or 5 km. We'll discover a fresh loop and pick the cleanest time in your window to run it."
+            ? "We'll find you a fresh loop, and the cleanest time to run it."
             : "Cold, still mornings trap smog near the ground. Leaving a little later or taking a quieter road can mean breathing less of it."}
         </p>
       )}
 
-      <fieldset className="mode-picker trip-type-picker">
-        <legend>Trip type</legend>
-        <div className="mode-options">
-          <label className="mode-option">
+      <fieldset className="trip-tabs">
+        <legend className="visually-hidden">Trip type</legend>
+        {TRIP_TYPES.map((t) => (
+          <label key={t.type} className="trip-tab">
             <input
               type="radio"
               name="trip_type"
-              value="point_to_point"
-              checked={tripType === "point_to_point"}
-              onChange={() => props.onTripType("point_to_point")}
+              value={t.type}
+              checked={tripType === t.type}
+              onChange={() => props.onTripType(t.type)}
             />
-            <span>One way</span>
+            <span>{t.label}</span>
           </label>
-          <label className="mode-option">
-            <input
-              type="radio"
-              name="trip_type"
-              value="loop"
-              checked={tripType === "loop"}
-              onChange={() => props.onTripType("loop")}
-            />
-            <span>Round trip</span>
-          </label>
-          <label className="mode-option">
-            <input
-              type="radio"
-              name="trip_type"
-              value="mystery"
-              checked={isMystery}
-              onChange={() => props.onTripType("mystery")}
-            />
-            <span>Mystery run</span>
-          </label>
-        </div>
+        ))}
       </fieldset>
 
       <div className="endpoints" data-loop={isLoop || undefined}>
@@ -657,48 +783,58 @@ export default function TripControls(props: TripControlsProps) {
         </p>
       )}
 
-      {isLoop && (
-        <fieldset className="mode-picker distance-picker">
-          <legend>Target distance</legend>
-          <div className="mode-options">
-            {distances.map((distanceM) => (
-              <label key={distanceM} className="mode-option">
-                <input
-                  type="radio"
-                  name="target_distance"
-                  value={distanceM}
-                  checked={targetDistanceM === distanceM}
-                  onChange={() => props.onTargetDistance(distanceM)}
-                />
-                <span>{formatTargetKm(distanceM)}</span>
-              </label>
-            ))}
-          </div>
-          <p className="mode-note">
-            {isMystery
-              ? "Running loop · actual distance may run slightly longer to follow real paths."
-              : "Actual loops may run slightly longer to follow real paths."}
-          </p>
-        </fieldset>
-      )}
+      <div className="trip-options">
+        {!isMystery && usable.length > 1 && (
+          <fieldset className="segment-group">
+            <legend className="visually-hidden">Travel mode</legend>
+            <div className="segment-track">
+              {usable.map((m) => (
+                <label key={m.mode} className="segment-option">
+                  <input
+                    type="radio"
+                    name="travel_mode"
+                    value={m.mode}
+                    checked={mode === m.mode}
+                    onChange={() => props.onMode(m.mode)}
+                  />
+                  <ModeIcon mode={m.mode} />
+                  <span>{MODE_NAME[m.mode]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
-      {!isMystery && (
-        <fieldset className="mode-picker">
-          <legend>Travel mode</legend>
-          <div className="mode-options">
-            {usable.map((m) => (
-              <label key={m.mode} className="mode-option">
-                <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} onChange={() => props.onMode(m.mode)} />
-                <span>{MODE_NAME[m.mode]}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
+        {isLoop && (
+          <fieldset className="segment-group">
+            <legend className="segment-label">Loop distance</legend>
+            <div className="segment-track">
+              {distances.map((d) => (
+                <label key={d} className="segment-option segment-option-num">
+                  <input
+                    type="radio"
+                    name="loop_distance"
+                    value={d}
+                    checked={targetDistanceM === d}
+                    onChange={() => props.onTargetDistance(d)}
+                  />
+                  <span>{formatTargetKm(d)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
-      {!isLoop && <SchoolField school={props.school} onSchool={props.onSchool} />}
+        {props.when ? (
+          <WhenField when={props.when} />
+        ) : (
+          <p className="when-fixed">Comparing morning departures from 06:00 to 09:30.</p>
+        )}
 
-      {props.when && <WhenField when={props.when} />}
+        {isLoop && <p className="trip-options-note">Loops follow real paths, so they can run a little longer.</p>}
+
+        {!isLoop && <SchoolLine school={props.school} onSchool={props.onSchool} />}
+      </div>
 
       <div className="trip-actions">
         <button
@@ -731,25 +867,21 @@ export default function TripControls(props: TripControlsProps) {
         )}
       </div>
 
-      {showIntro && !isLoop && demoTrip && (
-        <button type="button" className="trip-sample" onClick={props.onDemoTrip}>
-          <span className="trip-sample-title">Try a sample trip</span>
-          <span className="trip-sample-detail">
-            {demoTrip.start.name} to {demoTrip.end.name}, {MODE_VERB[demoTrip.mode]}
-          </span>
-        </button>
-      )}
-      {showIntro && isLoop && !isMystery && (
-        <button type="button" className="trip-sample" onClick={props.onDemoLoop}>
-          <span className="trip-sample-title">Try a 5 km sample loop</span>
-          <span className="trip-sample-detail">India Gate round trip, running</span>
-        </button>
-      )}
-      {showIntro && isMystery && (
-        <button type="button" className="trip-sample" onClick={props.onDemoMystery}>
-          <span className="trip-sample-title">Try a 5 km mystery run</span>
-          <span className="trip-sample-detail">India Gate, fresh loop + cleanest start time</span>
-        </button>
+      {showIntro && (isLoop || demoTrip) && (
+        <p className="trip-sample-line">
+          New here?{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={isMystery ? props.onDemoMystery : isLoop ? props.onDemoLoop : props.onDemoTrip}
+          >
+            {isMystery
+              ? "Try a 5 km mystery run from India Gate"
+              : isLoop
+                ? "Try a 5 km sample loop from India Gate"
+                : `Try ${demoTrip!.start.name} to ${demoTrip!.end.name}, ${MODE_VERB[demoTrip!.mode]}`}
+          </button>
+        </p>
       )}
     </section>
   );

@@ -53,8 +53,11 @@
 
 .time-cell {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
   justify-items: center;
+  align-content: start;
   gap: 2px;
   min-width: 0;
   padding: 10px 0 9px;
@@ -141,6 +144,7 @@
 
 .time-cell[data-best]::after {
   content: "";
+  z-index: 1;
   position: absolute;
   left: 25%;
   right: 25%;
@@ -168,6 +172,69 @@
 .time-cell:focus-visible {
   outline: 0;
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+}
+
+/* ---------- The haze: smog rising from the ground at each time ---------- */
+
+.time-cell > span:not(.time-cell-haze) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Smog is a warm grey-brown, never a band colour: it shows amount, not a level. */
+.time-cell-haze {
+  --smog: 150 132 106;
+  /* The haze lives under the labels: its own band at the foot of the cell. */
+  height: calc(var(--h, 0) * (100% - var(--label-room, 0px)));
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to top, rgb(var(--smog) / 0.08) 0 1px, transparent 1px 7px),
+    linear-gradient(to top, rgb(var(--smog) / 0.5), rgb(var(--smog) / 0.22));
+  /* A defined top edge, so heights compare at a glance. */
+  box-shadow: inset 0 2px 0 rgb(var(--smog) / 0.55);
+  transform-origin: bottom;
+  transition: height 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* The one orchestrated moment: when an answer arrives, the morning's smog rises, earliest time first. */
+  animation: haze-rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(240ms + var(--i, 0) * 55ms);
+}
+
+.time-cell[data-light="night"] .time-cell-haze,
+.time-cell[data-light="twilight"] .time-cell-haze {
+  --smog: 222 204 176;
+}
+
+[data-theme="night"] .time-cell[data-light="day"] .time-cell-haze {
+  --smog: 222 204 176;
+}
+
+@keyframes haze-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* In the answer dock the strip has room: tall cells, so the haze can be read. */
+.answer-when .time-cell {
+  --label-room: 58px;
+  min-height: 120px;
+  padding-top: 12px;
+}
+
+@media (min-width: 821px) {
+  .answer-when .time-cell {
+    --label-room: 62px;
+    min-height: 128px;
+  }
+
+  .answer-when .time-cell-time {
+    font-size: var(--text-md);
+  }
 }
 
 /* Sunrise: the one marigold mark in the product. A tick under the strip,
