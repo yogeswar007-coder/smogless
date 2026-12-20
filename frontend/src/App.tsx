@@ -832,6 +832,8 @@ export default function App() {
             </button>
           </section>
         )}
+        {/* A snowy Delhi night at the foot of the panel: the snowman, India Gate and the Christmas trees. */}
+        <WinterScene />
       </aside>
 
       {/* The morning, under the map: the answer draws its time strip here (a portal), like a scrubber. */}

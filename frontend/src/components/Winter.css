@@ -88,18 +88,27 @@
 
 /* ---------- The scene at the foot of the panel ---------- */
 
-/* India Gate in the haze: the opening picture of the "Today's air" drawer. */
 .winter-scene {
-  padding: var(--s4) var(--s5) 0;
   pointer-events: none;
 }
 
-.winter-scene svg {
+/* In the side panel it rests on the bottom edge, below whatever is above it. */
+.app-side > .winter-scene {
+  margin-top: auto;
+  padding-top: var(--s5);
+}
+
+/* In the "Today's air" drawer it is a postcard at the top. */
+.drawer .winter-scene {
+  padding: var(--s4) var(--s5) 0;
+}
+
+.drawer .winter-scene svg {
   border-radius: 12px;
 }
 
 /* After dark the postcard dims to match the night around it. */
-[data-theme="night"] .winter-scene svg {
+[data-theme="night"] .drawer .winter-scene svg {
   filter: brightness(0.58) saturate(0.9);
 }
 
