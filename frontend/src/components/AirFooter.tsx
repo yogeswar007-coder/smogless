@@ -17,6 +17,7 @@ import { validationSentence } from "../lib/aqi";
 import { runPaceNote } from "../lib/compare";
 import { RESTING_L_MIN, WHO_DAILY_PM25 } from "../lib/exposure";
 import { usingFixtures } from "../api/client";
+import { BUNDLED_DEMO_LINK } from "../lib/tripLink";
 
 interface AirFooterProps {
   context: ContextResponse;
@@ -70,8 +71,10 @@ export default function AirFooter({ context, results }: AirFooterProps) {
             <AirBand pm25={typical} showValue={false} /> air {partOfDay(context.anchor_utc)}
           </span>
           <span className="air-footer-source">
-            Hourly {readings.length === 1 ? "reading" : "readings"} from {readings.length} air{" "}
-            {readings.length === 1 ? "station" : "stations"} {when(context)}.
+            {synthetic ? `Illustrative hourly values for ${readings.length} demo stations.` : (
+              <>Hourly {readings.length === 1 ? "reading" : "readings"} from {readings.length} air{" "}
+                {readings.length === 1 ? "station" : "stations"} {when(context)}.</>
+            )}
           </span>
         </p>
       ) : (
@@ -83,6 +86,7 @@ export default function AirFooter({ context, results }: AirFooterProps) {
       <button type="button" className="air-footer-link" onClick={() => dialog.current?.showModal()}>
         How we estimate
       </button>
+      {!usingFixtures && <a className="air-footer-link" href={BUNDLED_DEMO_LINK}>Open synthetic demo</a>}
 
       <dialog
         ref={dialog}

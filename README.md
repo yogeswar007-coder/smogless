@@ -1,6 +1,8 @@
 # BreathRoute — Cleaner Air on Your Winter Run
 ## Shared project specification | Winter Hacks | 4 members
 
+**Try BreathRoute:** [Live Delhi route planner](https://smogless.amplify.app/?data=live) · [Bundled synthetic demonstration](https://smogless.amplify.app/?data=synthetic&bundled=1&start=india-gate&end=lodhi-garden&mode=run) · [Demo and evaluation guide](docs/DEMO.md).
+
 **Sprint:** Friday 18 Dec – Sunday 20 Dec 2026 (IST). Target submission Sunday 8 PM IST, ahead of the stated midnight deadline. Confirm official deadline and submission requirements.
 **Team agreement:** Assign actual names to Member 1–4 before coding. Python for scoring/backend, React + TypeScript for frontend. Use languages everyone can ship with; no new Go runtime or custom graph solver required.
 
@@ -64,7 +66,7 @@ For public deployment, the validation CLI supports `--summary-output backend/fix
 
 ### Frontend and AWS
 
-M4 sets up React, TypeScript and Vite according to the [frontend guide](docs/Member-4-Frontend-README.md). M3 configures AWS access and the shared deployment runtime according to the [backend guide](docs/Member-3-AWS-Backend-README.md). Application startup commands and pinned dependencies will be added as the respective modules become available.
+Use Node.js 22.12 or newer. From `frontend/`, run `npm ci`, then `npm run dev` for the bundled synthetic demo, or `VITE_API_BASE_URL=http://127.0.0.1:8080 npm run dev` to use the local API. See the [frontend guide](frontend/README.md) and [AWS deployment runbook](BACKEND.md). GitHub pushes to `main` trigger Amplify's frontend build; backend changes are deployed separately with SAM to the `smogless-demo` stack in Mumbai (`ap-south-1`).
 
 ## 1. Product and scope
 
@@ -79,7 +81,7 @@ Arjun is a 6 AM runner in Delhi. Which route and departure time would result in 
 | F2 | Legal route alternatives | 2–3 distinct alternatives when provider returns them; target up to 3, graceful 1-route fallback; walk/run profiles and cycle if tested | M2 |
 | F3 | Segment exposure and comparison | Fastest and minimum estimated dose among candidates; time-aware integration; route distance, duration, dose, time delta and percentage difference | M1 + M2 |
 | F4 | User map and inputs | Click/pick start and end, select mode, draw routes and station/estimated background layer; clear legend | M4 |
-| F5 | Departure slider | 06:00–09:30 in 30-minute increments; recompute scores using already-fetched routes and the selected snapshot | M2 + M3 + M4 |
+| F5 | Departure and arrival planning | Compare 06:00–09:30 departures and select 15-minute arrival deadlines from the scores returned in one response | M2 + M3 + M4 |
 | F6 | Trust and validation | Timestamp, provenance, nearest usable station distance, assumptions, stale/missing data warnings, honest MAE/RMSE chart | M1 + M4 |
 | F7 | Working AWS deployment | Scheduled ingestion Lambda, scoring API on Lambda + API Gateway, DynamoDB cache, Amplify-hosted React UI, logs | M3 |
 | F8 | Replay and evaluation | Recorded actual readings/routes, transparent replay time, comparison on a predefined ≥10 route-pair benchmark if feasible | All |
@@ -120,14 +122,21 @@ Commit small PRs, use branches feat/air, feat/routing, feat/cloud, feat/ui. No s
 ## 4. Architecture and flow
 ```mermaid
 flowchart LR
-  O[OpenAQ stations] --> I[Scheduled ingestion Lambda]
-  W[Open-Meteo AQ hourly forecast] --> I
-  E[EventBridge Scheduler] --> I
-  I --> D[(DynamoDB snapshots)]
-  R[ORS directions] --> A[API Gateway + scoring Lambda]
-  D --> A
-  F[React + MapLibre on Amplify] <-->|JSON| A
-  S[Recorded replay fixtures / S3 if needed] --> A
+  Git[GitHub main] --> Hosting[AWS Amplify Hosting]
+  Hosting --> F[React and MapLibre browser]
+  F <-->|HTTPS JSON| G[Amazon API Gateway]
+  G <--> A[Scoring Lambda]
+  E[Amazon EventBridge Scheduler] -->|Hourly| I[Ingestion Lambda]
+  O[OpenAQ station hours] --> I
+  W[Open-Meteo CAMS forecasts] --> I
+  V[Aggregate validation report] --> I
+  I --> D[(Amazon DynamoDB snapshots and cache)]
+  D <--> A
+  R[ORS directions] <--> A
+  L[Amazon Location Service Places] <--> A
+  I --> CW[Amazon CloudWatch logs]
+  A --> CW
+  Demo[Bundled synthetic comparison fixtures] --> F
 ```
 Ingest once per chosen refresh interval (e.g., 60 min); scoring uses cached snapshots, never fetches air data for every slider tick. Router requests happen only when start/end/mode change. Each route query returns scores at **all departure options** in one payload; the slider switches locally. M3 caches candidates keyed by endpoints/profile/adapter version. TTL or explicit timestamp handles staleness; use a cache/storage design that does not exceed DynamoDB item limits (split snapshots or use S3 if necessary). No browser API keys.
 
@@ -144,7 +153,7 @@ Both configurations were evaluated on identical, held-out in-pilot station-hour 
 
 All errors are in µg/m³ and measure station-level spatial interpolation. The Dec 16 matched comparison gives 8.2% lower MAE and 13.0% lower RMSE. The upgraded model also increased adequate-coverage folds from 54 to 95 on that date. The separate-date test reused the same monitor locations; forecast and route-dose accuracy remain to be evaluated independently. See [Member 1 progress](docs/Member-1-Progress.md) for provenance, exclusions and reproducibility commands.
 
-The upgraded live ingestion and local `GET /v1/context` were verified on 18 December using 17 distinct aligned monitors (5 inside the pilot, 12 in the buffer), 96 hourly regional values and the updated validation report. On an 81 × 81 grid at that same reference hour, adequate geometric coverage rose from 12.9% with the five in-pilot monitors to 43.2% with the full network, and unavailable coverage fell from 10.3% to 1.1%. The backend suite passed 92 tests at that checkpoint. The benchmark evidence and real captured datasets are kept in the ignored local data directory according to their source terms. The Dec 19 integration now passes 124 backend tests, 56 frontend tests, the Vite build and the AWS SAM build. Actual live route and measured replay HTTP checks passed; cloud deployment remains pending.
+The upgraded live ingestion and local `GET /v1/context` were verified on 18 December using 17 distinct aligned monitors (5 inside the pilot, 12 in the buffer), 96 hourly regional values and the updated validation report. On an 81 × 81 grid at that same reference hour, adequate geometric coverage rose from 12.9% with the five in-pilot monitors to 43.2% with the full network, and unavailable coverage fell from 10.3% to 1.1%. The public AWS deployment now returns the aggregate historical holdout results (244 successful folds, 8 held-out stations, MAE 34.37 and RMSE 45.86 µg/m³). The benchmark evidence and detailed captured datasets remain in the ignored local data directory. Recorded replay works locally, with public redistribution pending confirmed provider terms. See the [demo and evaluation guide](docs/DEMO.md) for live API checks, the reproducible arrival-deadline example and the fallback plan.
 
 ## 5. Shared contracts (freeze before parallel development)
 Coordinates in GeoJSON **[longitude, latitude]**, WGS84. Internal times ISO 8601 UTC, hourly valid times (not fetch time); display IST. Distances in m, durations in s, PM2.5 in µg/m³, breathing rate in L/min, dose in µg. Null means unavailable, never zero pollution.

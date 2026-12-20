@@ -424,7 +424,7 @@ export default function TripControls(props: TripControlsProps) {
   }
 
   const ready = !!start && !!end;
-  // Only modes people can use. Cycling stays hidden until M2 verifies it and the API marks it available.
+  // Only display modes supported by the current data source.
   const usable = modes.filter((m) => m.available);
 
   return (

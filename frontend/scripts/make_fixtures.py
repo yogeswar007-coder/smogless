@@ -26,6 +26,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT.parent / "backend"))
+from routing.rank import arrival_deadline_plans
+
 CONTEXT = json.loads((ROOT / "src/fixtures/synthetic-context.json").read_text())
 SAVED = ROOT / "scripts/osm-foot-routes"
 OUT = ROOT / "src/fixtures"
@@ -309,6 +312,7 @@ if __name__ == "__main__":
         saved = json.loads((SAVED / f"{trip_id}.json").read_text())
         for mode in ("walk", "run"):
             payload = compare_payload(saved, mode, trip_id)
+            payload["arrival_plans"] = arrival_deadline_plans(payload["routes"], payload["options"])
             (OUT / f"{trip['fixture']}-{mode}.json").write_text(json.dumps(payload, separators=(",", ":")))
             first = payload["options"][0]
             print(trip_id, mode, [(r["route_id"], r["distance_m"], round(r["duration_s"] / 60, 1)) for r in payload["routes"]])
@@ -318,6 +322,7 @@ if __name__ == "__main__":
                 demo_run = payload
     # Edge-case variants are built from the main demo trip in run mode.
     for name, payload in make_variants(demo_run).items():
+        payload["arrival_plans"] = arrival_deadline_plans(payload["routes"], payload["options"])
         (OUT / f"variant-{name}.json").write_text(json.dumps(payload, separators=(",", ":")))
         o = payload["options"][0]
         print(f"variant {name}: fastest {o['fastest_route_id']} lowest {o['lowest_dose_route_id']}")

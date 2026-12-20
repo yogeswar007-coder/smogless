@@ -32,7 +32,7 @@ export const DEFAULT_DEMO_TRIP: { start_id: string; end_id: string; mode: Mode }
 export const DEFAULT_MODES: ModeInfo[] = [
   { mode: "walk", available: true, breathing_rate_l_min: 20, note: null },
   { mode: "run", available: true, breathing_rate_l_min: 50, note: "Uses walking paths at an assumed 8 km/h running pace." },
-  { mode: "cycle", available: false, breathing_rate_l_min: 40, note: "Cycling routes are not verified yet." },
+  { mode: "cycle", available: false, breathing_rate_l_min: 40, note: "Cycling is available with live routing." },
 ];
 
 /** Links and roles for sources the API names by string only. */

@@ -1,6 +1,6 @@
 # BreathRoute frontend
 
-A map page that compares walking and running routes in central Delhi by how much PM2.5 you would breathe in, and shows which departure time from 06:00 to 09:30 IST is better. Owner: Member 4.
+A map page that compares walking, running and live cycling routes in central Delhi by estimated inhaled PM2.5, and finds the lowest-dose departure from 06:00 to 09:30 IST that meets an arrival deadline. Owner: Member 4.
 
 React 19, TypeScript and Vite, with MapLibre on OpenFreeMap tiles (no key). There is no state library and no UI kit.
 
@@ -42,6 +42,7 @@ The address bar always holds the current trip, so a link reopens the same compar
 | `?fixture=single-route`, `missing-scores`, `partial-coverage` | Fixtures | The edge cases |
 | `?fixture=error-503`, `error-429`, `error-network` | Fixtures | The error screens |
 | `?data=live` | API | Live air data. The trip date is the next morning that's fully ahead of the latest reading. |
+| `?data=synthetic&bundled=1&start=india-gate&end=lodhi-garden&mode=run` | Bundled fixtures, even with API configured | Public fallback demonstration without a scoring API request. |
 | `?data=recorded&replay=<id>` | API | A recorded replay, on its own date |
 | `&scenario=single`, `partial`, `unavailable`, `no_routes`, `quota` | M3's API, synthetic data | M3's test scenarios |
 

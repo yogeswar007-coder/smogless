@@ -25,7 +25,7 @@ import {
   timeComparison,
 } from "../lib/compare";
 import { formatTimeIST } from "../lib/format";
-import { googleMapsDirectionsUrl } from "../lib/tripLink";
+import { BUNDLED_DEMO_LINK, googleMapsDirectionsUrl } from "../lib/tripLink";
 import { morningLabel } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
 import ArrivalPlanner from "./ArrivalPlanner";
@@ -38,6 +38,7 @@ interface RouteComparisonProps {
   slot: number;
   selectedRouteId: string | null;
   canUseDemo: boolean;
+  canUseBundledDemo: boolean;
   /** [lon, lat] of the pilot zone, for daylight on the time strip. */
   center: [number, number];
   mode: Mode;
@@ -181,6 +182,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
     const recovery = RECOVERY[compare.error.kind];
     const showRetry = recovery.action === "retry";
     const showDemo = recovery.action !== "none" && props.canUseDemo;
+    const showBundledDemo = props.canUseBundledDemo && ["quota", "upstream", "no_snapshot", "network", "timeout", "rate_limited", "unknown", "malformed"].includes(compare.error.kind);
     return (
       // The request ID is for whoever debugs the server, not for the person reading.
       <section className="panel-section results results-error" role="alert" data-request-id={compare.error.requestId ?? undefined}>
@@ -201,8 +203,11 @@ export default function RouteComparison(props: RouteComparisonProps) {
               Try the sample trip
             </button>
           )}
+          {showBundledDemo && (
+            <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>Open synthetic demo</a>
+          )}
         </div>
-        {!showRetry && !showDemo && !recovery.hint && <p>Change the start, destination or travel mode above, then compare again.</p>}
+        {!showRetry && !showDemo && !showBundledDemo && !recovery.hint && <p>Change the start, destination or travel mode above, then compare again.</p>}
       </section>
     );
   }

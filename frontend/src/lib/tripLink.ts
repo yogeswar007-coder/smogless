@@ -26,6 +26,14 @@ export interface TripLink {
 const MODES: Mode[] = ["walk", "run", "cycle"];
 const DATA_MODES: DataMode[] = ["live", "recorded", "synthetic"];
 
+/** An explicit, shareable synthetic demo that never needs the scoring API. */
+export const BUNDLED_DEMO_LINK = "?data=synthetic&bundled=1&start=india-gate&end=lodhi-garden&mode=run";
+
+export function isBundledDemo(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.get("data") === "synthetic" && params.get("bundled") === "1";
+}
+
 function parsePlace(value: string | null): PlaceRef | null {
   if (!value) return null;
   const parts = value.split(",");

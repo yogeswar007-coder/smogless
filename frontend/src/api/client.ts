@@ -9,12 +9,13 @@
 import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, LonLat, Place } from "./types";
 import syntheticContext from "../fixtures/synthetic-context.json";
 import { haversineM } from "../lib/geo";
+import { isBundledDemo } from "../lib/tripLink";
 import { DEFAULT_DEMO_TRIP, DEFAULT_MODES, LANDMARKS, MAX_ROUTE_M, PILOT_NAME, SOURCE_INFO } from "../config/pilot";
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 const TIMEOUT_MS = 20_000;
 
-export const usingFixtures = BASE_URL === "";
+export const usingFixtures = BASE_URL === "" || (typeof window !== "undefined" && isBundledDemo(window.location.search));
 
 /** Every failure the UI has to explain, mapped from HTTP status or transport. */
 export type ApiErrorKind =

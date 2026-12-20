@@ -27,7 +27,7 @@ DEFAULT_ATTRIBUTION = "OpenRouteService / © OpenStreetMap contributors"
 MODE_PROFILES: dict[str, str] = {
     "walk": "foot-walking",
     "run": "foot-walking",
-    "cycle": "cycling-regular",  # Confirm live accessibility before enabling cycling in UI.
+    "cycle": "cycling-regular",
 }
 
 # ORS error codes indicating no routable path exists for the requested endpoints.

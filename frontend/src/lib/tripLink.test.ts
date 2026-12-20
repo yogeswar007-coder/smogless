@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Landmark } from "../api/types";
-import { googleMapsDirectionsUrl, parseTripLink, resolvePlace, tripLinkSearch } from "./tripLink";
+import { BUNDLED_DEMO_LINK, googleMapsDirectionsUrl, isBundledDemo, parseTripLink, resolvePlace, tripLinkSearch } from "./tripLink";
 
 const LANDMARKS: Landmark[] = [{ id: "india-gate", name: "India Gate", coord: [77.2295, 28.6129] }];
 
@@ -18,6 +18,15 @@ describe("parseTripLink", () => {
   });
   it("passes the data mode and scenario through", () => {
     expect(parseTripLink("?data=live&scenario=partial")).toMatchObject({ data: "live", scenario: "partial" });
+  });
+});
+
+describe("bundled demonstration", () => {
+  it("explicitly selects synthetic mode and a bundled trip", () => {
+    expect(isBundledDemo(BUNDLED_DEMO_LINK)).toBe(true);
+    expect(parseTripLink(BUNDLED_DEMO_LINK)).toMatchObject({ data: "synthetic", mode: "run", start: { landmarkId: "india-gate" }, end: { landmarkId: "lodhi-garden" } });
+    expect(isBundledDemo("?data=live&bundled=1")).toBe(false);
+    expect(isBundledDemo("?data=synthetic")).toBe(false);
   });
 });
 

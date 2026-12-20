@@ -32,9 +32,12 @@ class AirApiIntegrationTests(unittest.TestCase):
                 patch.object(adapters, "candidates", return_value=candidates) as router, \
                 patch.object(adapters, "rank", side_effect=rank_saved):
             cache.publish(snapshot, service.validate_snapshot(snapshot, "live"))
+            context = service.context({"data_mode": "live"}, {})
             first = handler(event)
             second = handler(event)
         self.assertEqual(first["statusCode"], 200)
+        self.assertEqual({m["mode"]: m["breathing_rate_l_min"] for m in context["modes"]},
+                         {"walk": 20, "run": 50, "cycle": 40})
         self.assertEqual(second["statusCode"], 200)
         self.assertEqual(first["headers"]["X-Route-Cache"], "MISS")
         self.assertEqual(second["headers"]["X-Route-Cache"], "HIT")

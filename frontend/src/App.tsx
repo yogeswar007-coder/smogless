@@ -10,7 +10,7 @@ import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST } from "./lib/format";
 import { pickTripDate } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
-import { parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
+import { BUNDLED_DEMO_LINK, isBundledDemo, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
@@ -359,7 +359,7 @@ export default function App() {
             </svg>
             BreathRoute
           </h1>
-          <p>Breathe less smog on your morning walk or run.</p>
+          <p>Breathe less smog on your morning walk, run or ride.</p>
         </div>
         <DataBadge context={state.context} />
         <SnowToggle on={snow} onChange={setSnow} />
@@ -383,9 +383,9 @@ export default function App() {
               <button type="button" className="button button-secondary" onClick={() => loadContext()}>
                 Try again
               </button>
-              {DATA_MODE !== "synthetic" && (
-                <a className="button button-secondary" href="?data=synthetic">
-                  Use demo data instead
+              {!usingFixtures && (
+                <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>
+                  Open synthetic demo
                 </a>
               )}
             </div>
@@ -439,6 +439,7 @@ export default function App() {
               selectedRouteId={state.selectedRouteId}
               onSlot={(slot) => dispatch({ type: "slot_set", slot })}
               canUseDemo={!!demoTrip && !onDemoTrip}
+              canUseBundledDemo={!usingFixtures}
               mode={state.mode}
               tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
               validation={context.validation}
@@ -448,6 +449,11 @@ export default function App() {
               onDemoTrip={runDemoTrip}
             />
             <AirFooter context={context} results={results} />
+            {isBundledDemo(window.location.search) && (
+              <div className="panel-section">
+                <a className="button button-secondary" href="?data=live">Return to live pollution data</a>
+              </div>
+            )}
           </>
         )}
         <WinterScene />

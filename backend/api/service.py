@@ -182,6 +182,18 @@ def context(query, log):
     result = dict(metadata(bundle), pilot_bounds=BOUNDS, stations=s["stations"],
                   validation=s.get("validation"), grid=s.get("grid"),
                   coverage_utc=[s["hourly_curve"][i]["time_utc"] for i in (0, -1)])
+    if s["data_mode"] == "live":
+        from air.assumptions import BREATHING_RATES_L_MIN
+        from routing.provider import MODE_PROFILES
+        from routing.segments import configured_run_speed_kmh
+
+        result["modes"] = []
+        for mode in MODE_PROFILES:
+            assumptions = s.get("assumptions", {}).get(mode, {})
+            rate = assumptions.get("breathing_rate_l_min", BREATHING_RATES_L_MIN[mode]) if isinstance(assumptions, dict) else None
+            if number(rate) and rate > 0:
+                note = f"Uses walking paths at an assumed {configured_run_speed_kmh():g} km/h running pace." if mode == "run" else None
+                result["modes"].append(dict(mode=mode, available=True, breathing_rate_l_min=rate, note=note))
     if "query" in bundle:
         trip = bundle["query"]
         # Announce the exact endpoints accepted by synthetic and recorded modes.
