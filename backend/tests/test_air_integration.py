@@ -35,10 +35,13 @@ class AirApiIntegrationTests(unittest.TestCase):
             context = service.context({"data_mode": "live"}, {})
             first = handler(event)
             second = handler(event)
+            later = handler(dict(event, body=json.dumps(dict(query, start_time_local="07:00"))))
         self.assertEqual(first["statusCode"], 200)
         self.assertEqual({m["mode"]: m["breathing_rate_l_min"] for m in context["modes"]},
                          {"walk": 20, "run": 50, "cycle": 40})
         self.assertEqual(second["statusCode"], 200)
+        self.assertEqual(later["statusCode"], 200)
+        self.assertEqual(json.loads(later["body"])["options"][0]["departure_utc"], "2026-12-18T01:30:00Z")
         self.assertEqual(first["headers"]["X-Route-Cache"], "MISS")
         self.assertEqual(second["headers"]["X-Route-Cache"], "HIT")
         self.assertEqual(router.call_count, 1)

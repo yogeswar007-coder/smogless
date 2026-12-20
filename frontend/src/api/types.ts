@@ -34,6 +34,7 @@ export interface CompareRequest {
   end: LonLat;
   mode: Mode;
   date_local: string; // YYYY-MM-DD in IST
+  start_time_local?: string; // HH:MM in IST; live comparisons only
   data_mode: DataMode;
   replay_id?: string;
   /** Request precomputed 15-minute arrival deadlines with the normal comparison. */

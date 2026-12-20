@@ -11,7 +11,7 @@
 import "./TimeStrip.css";
 import { useRef, type KeyboardEvent } from "react";
 import type { CompareResponse } from "../api/types";
-import { formatTimeIST } from "../lib/format";
+import { formatDateIST, formatTimeIST } from "../lib/format";
 import { daylightAt, sunriseBetween } from "../lib/sun";
 
 interface TimeStripProps {
@@ -88,6 +88,7 @@ export default function TimeStrip({ data, slot, changes, bestSlot, center, advic
         <div>
           <h3 id="time-strip-label" className="time-strip-title">
             When to leave {morning === "today" || morning === "tomorrow" ? morning : `on ${morning}`}
+            {times.length > 0 && formatDateIST(times[0]!.toISOString()) !== formatDateIST(times[times.length - 1]!.toISOString()) && ` through ${formatDateIST(times[times.length - 1]!.toISOString())}`}
           </h3>
           <p className="time-strip-key">
             Pollution you&rsquo;d breathe, compared with leaving at {formatTimeIST(data.options[slot]?.departure_utc ?? "")}

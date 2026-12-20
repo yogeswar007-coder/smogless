@@ -44,6 +44,8 @@ class Integration(unittest.TestCase):
         self.assertEqual(result, saved)
         self.assertEqual(len(result["options"]), 8)
         self.assertEqual(result["options"][-1]["departure_utc"], "2026-12-18T04:00:00Z")
+        self.call(400, start_time_local="24:00")
+        self.call(422, start_time_local="14:00")
 
     def test_arrival_plans_use_existing_scores(self):
         from routing.rank import recommend_by_arrival_deadline

@@ -102,7 +102,7 @@
       "post": {
         "operationId": "compareRoutes",
         "summary": "Compare routes at eight morning departures",
-        "description": "One request covers 06:00 to 09:30 IST. Match scores and routes by route_id. The synthetic example supports walk, run and cycle on this fixed date and endpoint pair. Change scenario to single, partial, unavailable, no_routes or quota to exercise the client. Use at most 4096 bytes.",
+        "description": "One request covers eight half-hour departures starting at start_time_local (06:00 IST by default). Live dates and times must fit forecast coverage. Synthetic and recorded comparisons retain their saved morning window. Match scores and routes by route_id. Use at most 4096 bytes.",
         "requestBody":{"required":true,"content":{"application/json":{
           "schema":{"$ref":"#/components/schemas/Trip"},
           "example":{"start":[77.21,28.61],"end":[77.23,28.62],"mode":"run","date_local":"2026-12-18","data_mode":"synthetic","scenario":"standard"}
@@ -198,6 +198,7 @@
       "Trip":{"type":"object","required":["start","end","date_local","mode"],"properties":{
         "start":{"$ref":"#/components/schemas/Point"},"end":{"$ref":"#/components/schemas/Point"},
         "date_local":{"type":"string","format":"date","description":"Calendar date in Asia/Kolkata"},
+        "start_time_local":{"type":"string","pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$","default":"06:00","description":"First live departure in IST; eight slots at 30-minute intervals."},
         "mode":{"type":"string","enum":["run","walk","cycle"]},
         "data_mode":{"$ref":"#/components/schemas/DataMode","default":"live"},
         "replay_id":{"$ref":"#/components/schemas/ReplayId"},

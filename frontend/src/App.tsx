@@ -7,7 +7,7 @@ import type { ContextResponse, DataMode, Landmark, LonLat, Mode, Place } from ".
 import { ApiError, compare, getContext, reversePlace, usingFixtures } from "./api/client";
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
-import { formatDateIST, formatTimeIST } from "./lib/format";
+import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
 import { pickTripDate } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
 import { BUNDLED_DEMO_LINK, isBundledDemo, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
@@ -89,6 +89,7 @@ const DATA_MODE: DataMode =
 
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [windowStart, setWindowStart] = useState(() => new URLSearchParams(window.location.search).get("window") ?? "");
   const [snow, setSnow] = useSnowSetting();
   /** False until the shared link has been applied, so we don't overwrite it first. */
   const linkApplied = useRef(false);
@@ -120,6 +121,12 @@ export default function App() {
   }, [loadContext]);
 
   const context = state.context.status === "ready" ? state.context.data : null;
+  const defaultTrip = context ? pickTripDate(context) : null;
+  const localInput = (value: number) => `${isoDateIST(new Date(value).toISOString())}T${formatTimeIST(new Date(value).toISOString())}`;
+  const earliest = context ? Math.ceil(Math.max(Date.now(), Date.parse(context.anchor_utc)) / 60_000) * 60_000 : 0;
+  const latest = context?.coverage_utc ? Date.parse(context.coverage_utc[1]) - 211 * 60_000 : null;
+  const defaultWindow = defaultTrip && "date" in defaultTrip ? `${defaultTrip.date}T06:00` : localInput(earliest);
+  const activeWindow = windowStart || (context?.data_mode === "live" && Date.parse(`${defaultWindow}+05:30`) < earliest ? localInput(earliest) : defaultWindow);
 
   /** Cancel any comparison still running: its inputs are about to change. */
   const cancelInFlight = () => {
@@ -135,7 +142,7 @@ export default function App() {
     const requestId = ++requestCounter.current;
     dispatch({ type: "compare_started", requestId });
     // Live data: the next morning that's wholly ahead of the latest reading and inside the forecast.
-    const trip = pickTripDate(context);
+    const trip = context.data_mode === "live" ? { date: activeWindow.slice(0, 10) } : pickTripDate(context);
     if ("problem" in trip) {
       dispatch({ type: "compare_failed", requestId, error: new ApiError("no_snapshot", trip.problem) });
       return;
@@ -143,8 +150,19 @@ export default function App() {
     const replay = context.data_mode === "recorded" && context.replay ? { replay_id: context.replay.replay_id } : {};
     // M3's test scenarios only exist for synthetic data on the real API.
     const scenario = !usingFixtures && context.data_mode === "synthetic" && LINK.scenario ? { scenario: LINK.scenario } : {};
+    const windowParams = context.data_mode === "live" ? { start_time_local: activeWindow.slice(11, 16) } : {};
+    if (context.data_mode === "live") {
+      const selected = Date.parse(`${activeWindow}+05:30`);
+      if (!Number.isFinite(selected) || selected < earliest || (latest !== null && selected > latest)) {
+        dispatch({ type: "compare_failed", requestId, error: new ApiError("unsupported", "Choose a departure window within the available forecast.") });
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      params.set("window", activeWindow);
+      window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
+    }
     compare(
-      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, include_arrival_plans: true, ...scenario, ...replay },
+      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, include_arrival_plans: true, ...scenario, ...replay, ...windowParams },
       controller.signal,
     )
       .then((data) => dispatch({ type: "compare_succeeded", requestId, data }))
@@ -433,6 +451,14 @@ export default function App() {
               }}
               onCompare={compareCurrent}
             />
+            {context.data_mode === "live" && (
+              <section className="panel-section arrival-planner" aria-label="Departure window">
+                <label htmlFor="departure-window">Compare departures starting (IST)</label>
+                <input id="departure-window" type="datetime-local" step={60} min={localInput(earliest)} max={latest === null ? undefined : localInput(latest)} value={activeWindow} onChange={(event) => setWindowStart(event.target.value)} />
+                <p className="arrival-planner-detail">Eight departures, every 30 minutes. Choose any date and time within forecast coverage.</p>
+                <button className="button button-secondary" type="button" disabled={!state.start || !state.end || state.compare.status === "loading" || !activeWindow || Date.parse(`${activeWindow}+05:30`) < earliest || (latest !== null && Date.parse(`${activeWindow}+05:30`) > latest)} onClick={compareCurrent}>Compare this window</button>
+              </section>
+            )}
             <RouteComparison
               compare={state.compare}
               slot={state.slot}

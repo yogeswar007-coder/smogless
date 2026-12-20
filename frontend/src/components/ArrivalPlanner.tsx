@@ -19,7 +19,7 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
   const plans = data.arrival_plans ?? [];
   const firstDeparture = data.options[0]?.departure_utc ?? "";
   const [deadline, setDeadline] = useState(
-    plans.find((plan) => formatTimeIST(plan.arrival_deadline_utc) === "08:00")?.arrival_deadline_utc ??
+    plans.find((plan) => Date.parse(plan.arrival_deadline_utc) === Date.parse(firstDeparture) + 120 * 60_000)?.arrival_deadline_utc ??
       plans.find((plan) => plan.recommended)?.arrival_deadline_utc ?? plans[0]?.arrival_deadline_utc ?? "",
   );
   const plan = plans.find((item) => item.arrival_deadline_utc === deadline);

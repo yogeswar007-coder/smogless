@@ -160,7 +160,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
       <section className="panel-section results" aria-busy="true" aria-live="polite">
         <div className="results-loading">
           <SnowmanBuilding />
-          <p>Finding routes and checking the air for every time from 06:00 to 09:30…</p>
+          <p>Finding routes and checking the air for every departure time…</p>
         </div>
         {/* The shape of what's coming: time strip, answer, route cards. */}
         <div className="results-skeleton" aria-hidden="true">

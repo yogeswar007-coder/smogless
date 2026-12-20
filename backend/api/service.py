@@ -325,7 +325,13 @@ def compare(q, log):
             raise ValueError
     except (TypeError, ValueError):
         raise Problem(400, "date", "Expected date_local as YYYY-MM-DD.")
-    first = datetime(day.year, day.month, day.day, 0, 30, tzinfo=timezone.utc)
+    start_time = q.get("start_time_local", "06:00")
+    if not isinstance(start_time, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", start_time):
+        raise Problem(400, "time", "Expected start_time_local as HH:MM in IST.")
+    if q.get("data_mode", "live") != "live" and start_time != "06:00":
+        raise Problem(422, "coverage", "Demo and recorded trips use their saved morning window.")
+    hour, minute = map(int, start_time.split(":"))
+    first = datetime(day.year, day.month, day.day, hour, minute, tzinfo=timezone.utc) - timedelta(hours=5, minutes=30)
     bundle = load(q, log)
     if "manifest" in bundle and bundle["manifest"]["date_local"] != q["date_local"]:
         raise Problem(422, "coverage", "Use the recorded date for this replay.")

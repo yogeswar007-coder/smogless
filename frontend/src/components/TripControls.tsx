@@ -430,7 +430,7 @@ export default function TripControls(props: TripControlsProps) {
   return (
     <section className="panel-section trip" aria-labelledby="trip-heading">
       <h2 id="trip-heading" className="trip-heading">
-        Where are you going this morning?
+        Where are you going?
       </h2>
       {showIntro && (
         <p className="trip-lede">

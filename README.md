@@ -81,7 +81,7 @@ Arjun is a 6 AM runner in Delhi. Which route and departure time would result in 
 | F2 | Legal route alternatives | 2–3 distinct alternatives when provider returns them; target up to 3, graceful 1-route fallback; walk/run profiles and cycle if tested | M2 |
 | F3 | Segment exposure and comparison | Fastest and minimum estimated dose among candidates; time-aware integration; route distance, duration, dose, time delta and percentage difference | M1 + M2 |
 | F4 | User map and inputs | Click/pick start and end, select mode, draw routes and station/estimated background layer; clear legend | M4 |
-| F5 | Departure and arrival planning | Compare 06:00–09:30 departures and select 15-minute arrival deadlines from the scores returned in one response | M2 + M3 + M4 |
+| F5 | Departure and arrival planning | Choose a live forecast-covered date and start time, compare eight half-hour departures, and select an arrival deadline from the returned scores | M2 + M3 + M4 |
 | F6 | Trust and validation | Timestamp, provenance, nearest usable station distance, assumptions, stale/missing data warnings, honest MAE/RMSE chart | M1 + M4 |
 | F7 | Working AWS deployment | Scheduled ingestion Lambda, scoring API on Lambda + API Gateway, DynamoDB cache, Amplify-hosted React UI, logs | M3 |
 | F8 | Replay and evaluation | Recorded actual readings/routes, transparent replay time, comparison on a predefined ≥10 route-pair benchmark if feasible | All |
