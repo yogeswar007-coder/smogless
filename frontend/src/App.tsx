@@ -20,6 +20,7 @@ import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt, formatTargetKm, pickNextLoopSeed } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
 import AirBriefing from "./components/AirBriefing";
+import SmogCalendar from "./components/SmogCalendar";
 import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
 
 // ---------------------------------------------------------------------------
@@ -724,6 +725,8 @@ export default function App() {
             {!usingFixtures && (state.compare.status === "idle" || state.compare.status === "error") && (
               <AirBriefing dataMode={context.data_mode} replayId={context.replay?.replay_id} />
             )}
+            {/* Measured December mornings: a static file, so it also shows with sample data. */}
+            {(state.compare.status === "idle" || state.compare.status === "error") && <SmogCalendar />}
             {comparison}
             <AirFooter context={context} results={results} />
           </>
