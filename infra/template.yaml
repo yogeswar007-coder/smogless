@@ -33,12 +33,25 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ''
+  BudgetEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '|[^@\s]+@[^@\s]+\.[^@\s]+'
+    Description: Optional. Email for the monthly cost alert. Leave blank to create no budget (keep the address out of git).
+  BudgetMonthlyUsd:
+    Type: Number
+    Default: 25
+    MinValue: 1
+    Description: Monthly AWS usage, before credits, that triggers the budget emails (half of it actual, all of it forecast)
 Conditions:
   UseRuntimeBoundary: !Not [!Equals [!Ref RuntimeBoundaryArn, '']]
+  HasBudgetEmail: !Not [!Equals [!Ref BudgetEmail, '']]
 Globals:
   Function:
     CodeUri: ../backend/
     Runtime: python3.12
+    # X-Ray traces every invocation (cold start, run time); SAM adds the write-only X-Ray policy to each role.
+    Tracing: Active
     Timeout: 20
     MemorySize: 256
     Environment:
@@ -143,7 +156,83 @@ Resources:
             ScheduleExpression: rate(1 hour)
             State: !Ref ScheduleState
             RetryPolicy: {MaximumRetryAttempts: 1}
+  # One page for the demo video and for whoever is on call: traffic, errors, latency, the hourly refresh.
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${AWS::StackName}-health'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+             "properties": {"markdown": "## BreathRoute API health\nHTTP API → API Lambda → DynamoDB; EventBridge Scheduler → Ingest Lambda every hour. Traces: X-Ray (Lambda)."}},
+            {"type": "metric", "x": 0, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "API requests and errors", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/ApiGateway", "Count", "ApiId", "${Http}", {"label": "Requests"}],
+                           [".", "4xx", ".", ".", {"label": "4xx (bad input, rate limit)"}],
+                           [".", "5xx", ".", ".", {"label": "5xx (our fault)"}]]}},
+            {"type": "metric", "x": 8, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "API latency (ms)", "region": "${AWS::Region}", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/ApiGateway", "Latency", "ApiId", "${Http}", {"stat": "p50", "label": "p50"}],
+                           ["...", {"stat": "p95", "label": "p95"}]]}},
+            {"type": "alarm", "x": 16, "y": 2, "width": 8, "height": 6,
+             "properties": {"title": "Alarms", "alarms": ["${ApiServerErrorsAlarm.Arn}"]}},
+            {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "API Lambda", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${Api}"],
+                           [".", "Errors", ".", "."],
+                           [".", "Throttles", ".", "."]]}},
+            {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "API Lambda duration (ms)", "region": "${AWS::Region}", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${Api}", {"stat": "p50", "label": "p50"}],
+                           ["...", {"stat": "p95", "label": "p95"}]]}},
+            {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6,
+             "properties": {"title": "Hourly air refresh (Ingest)", "region": "${AWS::Region}", "stat": "Sum", "period": 3600, "view": "timeSeries",
+               "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${Ingest}"],
+                           [".", "Errors", ".", "."]]}},
+            {"type": "metric", "x": 0, "y": 14, "width": 12, "height": 6,
+             "properties": {"title": "DynamoDB cache reads and writes", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+               "metrics": [["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${Data}"],
+                           [".", "ConsumedWriteCapacityUnits", ".", "."]]}}
+          ]
+        }
+  # Fires when the API returns 5 or more server errors in 5 minutes. Shown on the dashboard; no paging.
+  ApiServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-api-5xx'
+      AlarmDescription: BreathRoute API returned server errors (5xx). Check the Api Lambda logs and X-Ray traces.
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - {Name: ApiId, Value: !Ref Http}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  # Tracks usage before credits, so it still warns while credits keep the bill at $0.
+  CostBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudgetEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-monthly'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref BudgetMonthlyUsd, Unit: USD}
+        CostTypes: {IncludeCredit: false, IncludeRefund: false}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE}
+          Subscribers:
+            - {SubscriptionType: EMAIL, Address: !Ref BudgetEmail}
+        - Notification: {NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE}
+          Subscribers:
+            - {SubscriptionType: EMAIL, Address: !Ref BudgetEmail}
 Outputs:
+  DashboardUrl:
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${AWS::StackName}-health'
   BaseUrl:
     Value: !Sub 'https://${Http}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   IngestionFunction:
