@@ -261,8 +261,15 @@ export interface ContextResponse {
   stations: Station[];
   validation: ValidationReport | null;
   forecast_scorecard?: ForecastScorecard | null;
+  air_map?: AirMap | null;
   sources: Source[];
   warnings: string[];
+}
+
+export interface AirMap {
+  anchor_utc: string;
+  cells: { bounds: [number, number, number, number]; pm25_ug_m3: number | null; quality: Quality }[];
+  hours: { time_utc: string; factor: number | null }[];
 }
 
 // ---------------------------------------------------------------------------

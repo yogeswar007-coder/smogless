@@ -14,7 +14,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import type { Feature, FeatureCollection, LineString as GeoLine, Polygon } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./RouteMap.css";
-import type { DepartureOption, IndoorPlace, LonLat, Route, Station } from "../api/types";
+import type { AirMap, DepartureOption, IndoorPlace, LonLat, Route, Station } from "../api/types";
+import AirMapControl, { airFeatures } from "./AirMapControl";
 import type { Endpoint, Which } from "../state";
 import { loadBasemapStyle, themePaint, type Theme } from "../lib/basemap";
 import { pm25Band } from "../lib/aqi";
@@ -53,6 +54,7 @@ const PALETTE = {
 type Palette = (typeof PALETTE)["dawn"];
 
 interface RouteMapProps {
+  airMap?: AirMap | null;
   bbox: BBox;
   theme: Theme;
   pilotName: string;
@@ -323,6 +325,14 @@ export default function RouteMap(props: RouteMapProps) {
   const mapRef = useRef<MlMap | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [airOpen, setAirOpen] = useState(false);
+  const [airHour, setAirHour] = useState(0);
+  const activeAirHour = Math.min(airHour, Math.max(0, (props.airMap?.hours.length ?? 1) - 1));
+  useEffect(() => {
+    const source = mapRef.current?.getSource("air-grid") as GeoJSONSource | undefined;
+    if (!ready || !source) return;
+    source.setData(airOpen && props.airMap ? airFeatures(props.airMap, activeAirHour) : { type: "FeatureCollection", features: [] });
+  }, [ready, airOpen, props.airMap, activeAirHour]);
 
   // Handlers bound once to the map read the latest props through this ref.
   const latest = useRef(props);
@@ -617,6 +627,7 @@ export default function RouteMap(props: RouteMapProps) {
           </button>
         </div>
       )}
+      {props.airMap && props.airMap.hours.length > 0 && !picking && <AirMapControl data={props.airMap} index={activeAirHour} open={airOpen} onOpen={() => setAirOpen(!airOpen)} onHour={setAirHour} />}
       <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} isLoop={isLoop} indoor={props.indoor.length > 0} indoorPath={props.indoorPaths.length > 0} />
     </div>
   );
@@ -629,6 +640,12 @@ function addOverlayLayers(m: MlMap, bbox: BBox, COLOR: Palette) {
   m.addSource("pilot-mask", { type: "geojson", data: outsideMask(bbox) });
   m.addLayer({ id: "pilot-mask-fill", type: "fill", source: "pilot-mask", paint: { "fill-color": COLOR.maskFill, "fill-opacity": 0.78 } });
   m.addLayer({ id: "pilot-mask-edge", type: "line", source: "pilot-mask", paint: { "line-color": COLOR.maskEdge, "line-width": 1.25, "line-dasharray": [3, 2] } });
+
+  m.addSource("air-grid", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  m.addLayer({ id: "air-grid-fill", type: "fill", source: "air-grid", paint: {
+    "fill-color": ["interpolate", ["linear"], ["get", "pm25"], 0, "#42a5c5", 100, "#f3bc45", 200, "#e86d44", 300, "#a03e8f"],
+    "fill-opacity": ["case", ["==", ["get", "quality"], "limited"], 0.28, 0.52],
+  } }, firstLabel);
 
   // Paths to indoor places: a bright dashed blue with a white edge, under the
   // main routes so the trip itself always reads first.

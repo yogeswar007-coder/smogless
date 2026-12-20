@@ -183,9 +183,12 @@ def context(query, log):
                   validation=s.get("validation"), grid=s.get("grid"),
                   coverage_utc=[s["hourly_curve"][i]["time_utc"] for i in (0, -1)])
     if s["data_mode"] == "live":
+        from air.air_map import air_map
         from air.assumptions import BREATHING_RATES_L_MIN
         from routing.provider import MODE_PROFILES
         from routing.segments import configured_run_speed_kmh
+
+        result["air_map"] = air_map(s)
 
         scorecard_path = FIXTURES / "validation" / "forecast_scorecard_v1.json"
         if scorecard_path.is_file():

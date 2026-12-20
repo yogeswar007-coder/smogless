@@ -738,6 +738,7 @@ export default function App() {
         {context && (
           <MapBoundary>
             <RouteMap
+              airMap={context.air_map}
               bbox={context.pilot.bbox}
               theme={theme}
               pilotName={context.pilot.name}

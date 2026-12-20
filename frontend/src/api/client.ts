@@ -163,6 +163,7 @@ export function normalizeContext(x: unknown): ContextResponse {
     stations: c.stations as ContextResponse["stations"],
     validation: c.validation ?? null,
     forecast_scorecard: c.forecast_scorecard ?? null,
+    air_map: c.air_map ?? null,
     sources,
     warnings: Array.isArray(c.warnings) ? c.warnings : [],
   };

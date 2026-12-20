@@ -4,6 +4,17 @@
   background: var(--haze);
 }
 
+.air-map-control { position: absolute; top: var(--s3); right: var(--s3); z-index: 4; display: grid; justify-items: end; gap: var(--s2); }
+.air-map-control > button { min-height: 42px; background: var(--surface-raised); }
+.air-map-panel { width: min(285px, calc(100vw - 76px)); background: var(--surface-raised); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: var(--s3); display: grid; gap: 5px; font-size: var(--text-xs); color: var(--ink); max-height: 65vh; overflow: auto; box-shadow: 0 6px 24px #0002; }
+.air-map-panel strong { font-size: var(--text-sm); }
+.air-map-value { font-size: var(--text-lg); font-weight: 750; }
+.air-map-panel input { width: 100%; accent-color: var(--lower-dose); }
+.air-map-bars { display: flex; align-items: end; gap: 1px; height: 36px; }
+.air-map-bars span { flex: 1; min-width: 0; background: #9eaabd; }
+.air-map-bars span[data-selected="true"] { background: var(--lower-dose); }
+.air-map-scale { display: flex; justify-content: space-between; border-top: 5px solid transparent; border-image: linear-gradient(90deg,#42a5c5,#f3bc45,#e86d44,#a03e8f) 1; padding-top: 3px; }
+
 .map-fallback {
   position: absolute;
   inset: 0;

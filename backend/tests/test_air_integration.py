@@ -39,6 +39,9 @@ class AirApiIntegrationTests(unittest.TestCase):
         self.assertEqual(first["statusCode"], 200)
         self.assertEqual({m["mode"]: m["breathing_rate_l_min"] for m in context["modes"]},
                          {"walk": 20, "run": 50, "cycle": 40})
+        self.assertEqual(len(context["air_map"]["cells"]), 144)
+        self.assertEqual(context["air_map"]["hours"][0]["factor"], 1)
+        self.assertTrue(any(c["pm25_ug_m3"] is not None for c in context["air_map"]["cells"]))
         self.assertEqual(second["statusCode"], 200)
         self.assertEqual(later["statusCode"], 200)
         self.assertEqual(json.loads(later["body"])["options"][0]["departure_utc"], "2026-12-18T01:30:00Z")

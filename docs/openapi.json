@@ -248,6 +248,7 @@
         "modes":{"type":"array","items":{"type":"object","required":["mode","available","breathing_rate_l_min"],"properties":{"mode":{"enum":["walk","run","cycle"]},"available":{"type":"boolean"},"breathing_rate_l_min":{"type":"number"},"note":{"type":["string","null"]}}}},
         "validation":{"type":["object","null"],"description":"Held-out station report when supplied by Member 1"},
         "forecast_scorecard":{"type":"object","description":"Optional historical aggregate forecast errors against later station observations and matched persistence baseline. Includes capture/evaluation timestamps and per-hour metrics."},
+        "air_map":{"type":"object","description":"Live pilot grid at the station reference hour, with hourly CAMS ratios. Cells with unavailable estimates have null concentrations; quality describes spatial support."},
         "grid":{"type":["array","object","null"],"description":"Optional model estimates"}
       }}]},
       "Route":{"type":"object","required":["route_id","distance_m","duration_s","geometry"],"properties":{
