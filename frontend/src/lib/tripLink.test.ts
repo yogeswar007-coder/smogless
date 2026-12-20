@@ -71,6 +71,15 @@ describe("tripLinkSearch", () => {
     const search = tripLinkSearch("", { start: { coord: [77.21, 28.61], landmarkId: null }, end: null, mode: "walk", at: null });
     expect(parseTripLink(search)).toMatchObject({ start: { coord: [77.21, 28.61] }, end: null, mode: "walk" });
   });
+  it("keeps a school walk's start time in the link, and drops it with the trip", () => {
+    const trip = { start: { coord: [77.21, 28.61] as [number, number], landmarkId: null }, end: null, mode: "walk" as const, at: null };
+    const search = tripLinkSearch("", { ...trip, school: "07:45" });
+    expect(search).toBe("?start=77.21000,28.61000&mode=walk&school=07:45");
+    expect(parseTripLink(search).school).toBe("07:45");
+    expect(tripLinkSearch(search, { ...trip, school: null })).toBe("?start=77.21000,28.61000&mode=walk");
+    expect(tripLinkSearch(search, { ...trip, start: null, school: "07:45" })).toBe("");
+    expect(parseTripLink("?school=8am").school).toBeNull();
+  });
   it("clears the trip from the link when it is cleared", () => {
     expect(tripLinkSearch("?start=a&end=b&mode=run&at=06:00", { start: null, end: null, mode: "run", at: null })).toBe("");
   });

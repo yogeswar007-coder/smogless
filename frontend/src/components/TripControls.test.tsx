@@ -38,6 +38,8 @@ const baseProps = {
   onSwap: () => {},
   onClearTrip: () => {},
   onMode: () => {},
+  school: null,
+  onSchool: () => {},
   onCompare: () => {},
 };
 
@@ -113,6 +115,7 @@ describe("round-trip loop selector UI", () => {
         onShuffleMystery={() => {}}
         center={[77.22, 28.61]}
         mode="run"
+        schoolStart={null}
         tripName="India Gate 5 km mystery run"
         validation={null}
         start={LANDMARKS[0]!.coord}
@@ -141,6 +144,7 @@ describe("round-trip loop selector UI", () => {
         isLoop
         center={[77.22, 28.61]}
         mode="run"
+        schoolStart={null}
         tripName="Lodhi Garden 5 km loop"
         validation={null}
         start={LANDMARKS[1]!.coord}

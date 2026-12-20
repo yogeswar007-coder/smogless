@@ -1,0 +1,57 @@
+# Runs every test on each push and pull request, so a broken change shows a red ❌ on GitHub
+# before Amplify deploys it. No AWS credentials: nothing here deploys or touches the account.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # the Lambda runtime in infra/template.yaml
+      - name: Unit tests (standard library only)
+        working-directory: backend
+        run: python -m unittest discover -s tests
+
+  template:
+    name: SAM template check
+    runs-on: ubuntu-latest
+    env:
+      AWS_DEFAULT_REGION: ap-south-1 # validation runs offline; the region only satisfies the CLI
+      SAM_CLI_TELEMETRY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - run: sam validate --lint --template-file infra/template.yaml

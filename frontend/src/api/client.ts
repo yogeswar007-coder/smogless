@@ -6,7 +6,7 @@
  * and demoed before the backend exists. Components never know which one
  * answered: they read `data_mode` from the payload, like they will in prod.
  */
-import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, IndoorPlace, LonLat, Place } from "./types";
+import type { ApiErrorBody, BriefingResponse, CompareRequest, CompareResponse, ContextResponse, IndoorPlace, LonLat, Place } from "./types";
 import syntheticContext from "../fixtures/synthetic-context.json";
 import { haversineM } from "../lib/geo";
 import { isBundledDemo } from "../lib/tripLink";
@@ -200,6 +200,21 @@ export async function compare(req: CompareRequest, signal?: AbortSignal): Promis
   );
   assertCompare(data);
   return data;
+}
+
+/**
+ * The morning air report in English or Hindi, from GET /v1/briefing. Fixture
+ * mode has no backend, so the app doesn't offer the report there.
+ */
+export async function getBriefing(
+  query: { lang: "en" | "hi"; data_mode: "live" | "recorded" | "synthetic"; replay_id?: string },
+  signal?: AbortSignal,
+): Promise<BriefingResponse> {
+  const params = new URLSearchParams({ lang: query.lang, data_mode: query.data_mode });
+  if (query.replay_id) params.set("replay_id", query.replay_id);
+  const data = await request<Partial<BriefingResponse>>(`/v1/briefing?${params}`, { method: "GET" }, signal);
+  if (typeof data.text !== "string" || !data.text) throw new ApiError("malformed", "The air report did not match the expected format.");
+  return { ...data, audio_mp3_base64: typeof data.audio_mp3_base64 === "string" ? data.audio_mp3_base64 : null } as BriefingResponse;
 }
 
 /** Searches already made this visit. Typing back over a word costs no request. */

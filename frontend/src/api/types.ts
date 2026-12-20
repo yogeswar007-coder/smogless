@@ -273,3 +273,14 @@ export interface ApiErrorBody {
   error: { code: string; message: string };
   request_id?: string;
 }
+
+/** GET /v1/briefing: the spoken morning air report (fixed templates, numbers from the snapshot). */
+export interface BriefingResponse {
+  language: "en" | "hi";
+  text: string;
+  /** MP3 read by Amazon Polly, base64; null when audio isn't available (the text still is). */
+  audio_mp3_base64: string | null;
+  voice: string | null;
+  data_mode: DataMode;
+  anchor_utc: string;
+}

@@ -54,7 +54,45 @@ interface TripControlsProps {
   onSwap: () => void;
   onClearTrip: () => void;
   onMode: (mode: Mode) => void;
+  /** School walk: when school starts (IST "HH:MM"), or null for an ordinary trip. */
+  school: string | null;
+  onSchool: (start: string | null) => void;
   onCompare: () => void;
+}
+
+/** When school can start, every 15 minutes: the arrival plans cover each of these. */
+export const SCHOOL_TIMES = ["07:30", "07:45", "08:00", "08:15", "08:30"];
+const DEFAULT_SCHOOL_TIME = "08:00";
+
+/**
+ * "School walk": the same comparison, planned around when school starts.
+ * Turning it on picks Walk and an earlier start, and the results open on
+ * "Getting to school on time".
+ */
+function SchoolField({ school, onSchool }: { school: string | null; onSchool: (start: string | null) => void }) {
+  return (
+    <div className="school-field" data-on={!!school || undefined}>
+      <label className="school-toggle">
+        <input type="checkbox" role="switch" checked={!!school} onChange={(e) => onSchool(e.target.checked ? DEFAULT_SCHOOL_TIME : null)} />
+        <span className="school-toggle-text">
+          <span className="school-toggle-title">School walk</span>
+          <span className="school-toggle-detail">Get there before school starts, breathing the least smog</span>
+        </span>
+      </label>
+      {school && (
+        <label className="school-start">
+          School starts at
+          <select value={school} onChange={(e) => onSchool(e.target.value)}>
+            {SCHOOL_TIMES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
 }
 
 export interface WhenChoice {
@@ -159,6 +197,8 @@ interface EndpointFieldProps {
   onRemove: (which: Which) => void;
   /** The area we compare routes in. Search can return places just outside it; those aren't offered. */
   bbox: BBox;
+  /** School walk: the destination is the school, so say so in the empty search box. */
+  school?: boolean;
 }
 
 function LocateIcon() {
@@ -201,7 +241,7 @@ type SearchState = { status: "idle" | "searching" | "done" } | { status: "error"
  * Suggestions: the preset places that match, then addresses from Amazon
  * Location Service. Keyboard: arrows move, Enter picks, Escape closes.
  */
-function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox }: EndpointFieldProps) {
+function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox, school }: EndpointFieldProps) {
   const id = `endpoint-${which}`;
   const listId = `${id}-options`;
   const label = labelOverride ?? (which === "start" ? "Start" : "Destination");
@@ -338,7 +378,7 @@ function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onP
           aria-controls={listId}
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           className="endpoint-search"
-          placeholder={picking ? "Search, or tap the map" : "Search a place or address"}
+          placeholder={picking ? "Search, or tap the map" : school ? "Search for the school" : "Search a place or address"}
           value={editing && !untouched ? query : current}
           onFocus={(e) => {
             // Keep the chosen place in the box, selected: typing replaces it, leaving keeps it.
@@ -477,7 +517,7 @@ export default function TripControls(props: TripControlsProps) {
               ? `Change mystery run: ${from}, ${targetLabel} running loop${props.whenLabel ? `, ${props.whenLabel}` : ""}`
               : isLoop
                 ? `Change loop: ${from}, ${targetLabel} loop, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`
-                : `Change trip: ${from} to ${to}, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`
+                : `Change trip: ${from} to ${to}, ${MODE_VERB[mode]}${props.school ? `, school starts at ${props.school}` : ""}${props.whenLabel ? `, ${props.whenLabel}` : ""}`
           }
         >
           <span className="trip-card-back" aria-hidden="true">
@@ -499,7 +539,9 @@ export default function TripControls(props: TripControlsProps) {
                 ? `Mystery ${targetLabel} · Run`
                 : isLoop
                   ? `${targetLabel} loop · ${MODE_GERUND[mode]}`
-                  : MODE_GERUND[mode]}
+                  : props.school
+                    ? `${MODE_GERUND[mode]} to school by ${props.school}`
+                    : MODE_GERUND[mode]}
             </span>
             {props.whenLabel && <span className="trip-card-when">{props.whenLabel}</span>}
           </span>
@@ -586,6 +628,7 @@ export default function TripControls(props: TripControlsProps) {
               onPlace={props.onPlace}
               onRemove={props.onRemoveEndpoint}
               bbox={props.bbox}
+              school={!!props.school}
             />
             <button
               type="button"
@@ -652,6 +695,8 @@ export default function TripControls(props: TripControlsProps) {
           </div>
         </fieldset>
       )}
+
+      {!isLoop && <SchoolField school={props.school} onSchool={props.onSchool} />}
 
       {props.when && <WhenField when={props.when} />}
 

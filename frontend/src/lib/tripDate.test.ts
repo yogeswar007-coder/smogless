@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, morningLabel, nextHalfHour, pickTripDate, windowChoices } from "./tripDate";
+import { dayLabel, morningLabel, nextHalfHour, pickTripDate, schoolWindowStart, windowChoices } from "./tripDate";
 
 const live = (anchor: string, coverage: [string, string] | null = ["2026-12-17T00:00:00Z", "2026-12-22T23:00:00Z"]) =>
   pickTripDate({ data_mode: "live", anchor_utc: anchor, coverage_utc: coverage, replay: null });
@@ -53,5 +53,20 @@ describe("live start times", () => {
     expect(dayLabel("2026-12-22", now)).toBe("Tue, 22 Dec");
     expect(new Date(nextHalfHour(Date.parse("2026-12-20T08:37:00Z"))).toISOString()).toBe("2026-12-20T09:00:00.000Z");
     expect(nextHalfHour(Date.parse("2026-12-20T09:00:00Z"))).toBe(Date.parse("2026-12-20T09:00:00Z"));
+  });
+});
+
+describe("schoolWindowStart", () => {
+  const now = new Date("2026-12-20T08:00:00Z"); // 13:30 IST
+  const earliest = Date.parse("2026-12-20T08:45:00Z");
+  const latest = Date.parse("2026-12-22T04:30:00Z"); // 10:00 IST on the 22nd
+  it("starts at 06:30 on the chosen day when the forecast covers it", () => {
+    expect(schoolWindowStart(earliest, latest, "2026-12-22", now)).toBe("2026-12-22T06:30");
+  });
+  it("moves to the first morning ahead when the chosen day's 06:30 has passed", () => {
+    expect(schoolWindowStart(earliest, latest, "2026-12-20", now)).toBe("2026-12-21T06:30");
+  });
+  it("gives null when no 06:30 start is inside the forecast", () => {
+    expect(schoolWindowStart(earliest, Date.parse("2026-12-20T20:00:00Z"), "2026-12-20", now)).toBeNull();
   });
 });

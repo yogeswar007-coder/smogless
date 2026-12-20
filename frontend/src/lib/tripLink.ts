@@ -2,6 +2,7 @@
  * The trip in the address bar, so a comparison can be shared or reopened:
  *   ?start=india-gate&end=lodhi-garden&mode=run&at=07:30
  *   ?start=77.21,28.61&end=77.23,28.62&mode=run
+ *   ?start=…&end=…&mode=walk&school=08:00   (a school walk, planned around the start of school)
  * Places that are landmarks use their id (readable); others use lon,lat.
  * Other parameters (fixture, scenario, data) are kept untouched.
  */
@@ -22,6 +23,8 @@ export interface TripLink {
   mode: Mode | null;
   /** Departure time in IST, "HH:MM". */
   at: string | null;
+  /** School walk: when school starts, IST "HH:MM". Null for an ordinary trip. */
+  school: string | null;
   data: DataMode | null;
   /** M3's synthetic test scenario, passed through to /v1/compare. */
   scenario: string | null;
@@ -64,6 +67,7 @@ export function parseTripLink(search: string): TripLink {
   const seedNum = rawSeed && /^\d+$/.test(rawSeed) ? Number(rawSeed) : NaN;
   const seed = loop !== null && Number.isFinite(seedNum) && seedNum >= 0 && seedNum <= 1_000_000 ? seedNum : null;
   const mystery = loop !== null && q.get("mystery") === "1";
+  const school = loop === null ? q.get("school") : null;
   return {
     start: parsePlace(q.get("start")),
     end: parsePlace(q.get("end")),
@@ -72,6 +76,7 @@ export function parseTripLink(search: string): TripLink {
     seed,
     mode: MODES.includes(mode as Mode) ? (mode as Mode) : null,
     at: at && /^\d{2}:\d{2}$/.test(at) ? at : null,
+    school: school && /^\d{2}:\d{2}$/.test(school) ? school : null,
     replay: q.get("replay") || null,
     data: DATA_MODES.includes(data as DataMode) ? (data as DataMode) : null,
     scenario: q.get("scenario"),
@@ -100,6 +105,7 @@ export function tripLinkSearch(
     loopSeed?: number | null;
     mode: Mode;
     at: string | null;
+    school?: string | null;
   },
 ): string {
   const q = new URLSearchParams(current);
@@ -113,6 +119,7 @@ export function tripLinkSearch(
   set("seed", isMystery && typeof trip.loopSeed === "number" ? String(trip.loopSeed) : null);
   set("mode", trip.start || (!isLoop && trip.end) ? trip.mode : null);
   set("at", trip.at);
+  set("school", !isLoop && (trip.start || trip.end) ? (trip.school ?? null) : null);
   const text = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
   return text ? `?${text}` : "";
 }

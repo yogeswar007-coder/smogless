@@ -8,16 +8,18 @@ import { ApiError, compare, getContext, nearbyPlaces, reversePlace, usingFixture
 import { initialState, isLoopTrip, reducer, type ContextState, type Endpoint, type UiTripType, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
-import { dayLabel, nextHalfHour, pickTripDate } from "./lib/tripDate";
+import { dayLabel, nextHalfHour, pickTripDate, schoolWindowStart } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
 import { BUNDLED_DEMO_LINK, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
-import TripControls, { endpointName } from "./components/TripControls";
+import TripControls, { SCHOOL_TIMES, endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
+import { schoolPlan } from "./components/ArrivalPlanner";
 import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/IndoorPlaces";
 import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt, formatTargetKm, pickNextLoopSeed } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
+import AirBriefing from "./components/AirBriefing";
 import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
 
 // ---------------------------------------------------------------------------
@@ -93,6 +95,8 @@ const DATA_MODE: DataMode =
 export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [windowStart, setWindowStart] = useState(() => new URLSearchParams(window.location.search).get("window") ?? "");
+  /** School walk: when school starts (IST "HH:MM"), or null for an ordinary trip. */
+  const [school, setSchool] = useState<string | null>(LINK.school && SCHOOL_TIMES.includes(LINK.school) ? LINK.school : null);
   const [snow, setSnow] = useSnowSetting();
   const [theme, setTheme] = useTheme();
   /** False until the shared link has been applied, so we don't overwrite it first. */
@@ -449,6 +453,25 @@ export default function App() {
     discoverMystery({ coord: indiaGate.coord, landmarkId: indiaGate.id }, 5000);
   };
 
+  /**
+   * Turning School walk on picks Walk and, on live data, a 06:30 start, so the
+   * compared times lead up to the start of school. Changing the time only changes
+   * which deadline the results open on.
+   */
+  const changeSchool = (start: string | null) => {
+    const turningOn = start !== null && school === null;
+    setSchool(start);
+    if (!turningOn) return;
+    if (state.mode !== "walk" && context?.modes.some((m) => m.mode === "walk" && m.available)) {
+      cancelInFlight();
+      dispatch({ type: "mode_set", mode: "walk" });
+    }
+    if (live) {
+      const morning = schoolWindowStart(earliest, latest, activeWindow.slice(0, 10));
+      if (morning) setWindowStart(morning);
+    }
+  };
+
   const compareCurrent = () => {
     if (isMystery) {
       discoverMystery();
@@ -468,6 +491,7 @@ export default function App() {
     const start = LINK.start ? resolvePlace(LINK.start, context.landmarks) : null;
     const mode = LINK.mode && context.modes.find((m) => m.mode === LINK.mode)?.available ? LINK.mode : state.mode;
     if (LINK.loop !== null) {
+      setSchool(null);
       const linkTripType: UiTripType = LINK.mystery ? "mystery" : "loop";
       const linkMode: Mode = LINK.mystery ? "run" : mode;
       const linkDistance = LINK.mystery && LINK.loop !== 3000 && LINK.loop !== 5000 ? 5000 : LINK.loop;
@@ -526,6 +550,16 @@ export default function App() {
     if (slot >= 0) dispatch({ type: "slot_set", slot });
   }, [results]);
 
+  // A school walk opens on its plan: the time and route that get there before school starts with the least smog.
+  useEffect(() => {
+    if (!results || !school || isLoop) return;
+    const plan = schoolPlan(results, school);
+    if (!plan || plan.slot < 0) return;
+    dispatch({ type: "slot_set", slot: plan.slot });
+    dispatch({ type: "route_selected", routeId: plan.routeId });
+    // Only when new results arrive: after that, the person's own picks stand.
+  }, [results]);
+
   // Keep the address bar in step with the trip, without adding history entries.
   const selectedAt = results?.options[state.slot] ? formatTimeIST(results.options[state.slot]!.departure_utc) : null;
   useEffect(() => {
@@ -538,9 +572,10 @@ export default function App() {
       loopSeed: state.loopSeed,
       mode: state.mode,
       at: selectedAt,
+      school: isLoop ? null : school,
     });
     if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}`);
-  }, [state.start, state.end, state.tripType, state.targetDistanceM, state.loopSeed, state.mode, selectedAt]);
+  }, [state.start, state.end, state.tripType, state.targetDistanceM, state.loopSeed, state.mode, selectedAt, school, isLoop]);
 
   // --- Render ----------------------------------------------------------------
 
@@ -560,6 +595,7 @@ export default function App() {
       isFixtureData={usingFixtures}
       onShuffleMystery={() => discoverMystery()}
       mode={state.mode}
+      schoolStart={isLoop ? null : school}
       tripName={
         isMystery
           ? `${endpointName(state.start, context.landmarks)} ${formatTargetKm(state.targetDistanceM)} mystery run`
@@ -652,6 +688,7 @@ export default function App() {
               onDemoMystery={runDemoMystery}
               onTripType={(tripType) => {
                 cancelInFlight();
+                if (isLoopTrip(tripType)) setSchool(null);
                 dispatch({ type: "trip_type_set", tripType });
               }}
               onTargetDistance={(distanceM) => {
@@ -677,10 +714,16 @@ export default function App() {
                 cancelInFlight();
                 dispatch({ type: "mode_set", mode });
               }}
+              school={school}
+              onSchool={changeSchool}
               onCompare={compareCurrent}
               when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
               whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
             />
+            {/* The spoken report is for before a trip is planned; sample-only mode has no server to read it. */}
+            {!usingFixtures && (state.compare.status === "idle" || state.compare.status === "error") && (
+              <AirBriefing dataMode={context.data_mode} replayId={context.replay?.replay_id} />
+            )}
             {comparison}
             <AirFooter context={context} results={results} />
           </>
