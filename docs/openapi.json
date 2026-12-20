@@ -213,8 +213,11 @@
       "PlacesResponse":{"type":"object","required":["request_id","places"],"properties":{
         "request_id":{"type":"string"},"places":{"type":"array","items":{"$ref":"#/components/schemas/Place"}}
       }},
-      "Trip":{"type":"object","required":["start","end","date_local","mode"],"properties":{
-        "start":{"$ref":"#/components/schemas/Point"},"end":{"$ref":"#/components/schemas/Point"},
+      "Trip":{"type":"object","required":["start","date_local","mode"],"properties":{
+        "start":{"$ref":"#/components/schemas/Point"},"end":{"$ref":"#/components/schemas/Point","description":"Required for point_to_point trips. Omit or set equal to start for loop trips."},
+        "trip_type":{"type":"string","enum":["point_to_point","loop"],"default":"point_to_point"},
+        "target_distance_m":{"type":"number","minimum":1000,"maximum":10000,"description":"Target round-trip distance in metres; required when trip_type is loop. Actual loops may exceed the target to follow real paths."},
+        "loop_seed":{"type":"integer","minimum":0,"maximum":1000000,"description":"Optional base seed for loop trips so callers can discover new deterministic loop sets (e.g., Mystery Run)."},
         "date_local":{"type":"string","format":"date","description":"Calendar date in Asia/Kolkata"},
         "start_time_local":{"type":"string","pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$","default":"06:00","description":"First live departure in IST; eight slots at 30-minute intervals."},
         "mode":{"type":"string","enum":["run","walk","cycle"]},
@@ -223,6 +226,7 @@
         "scenario":{"type":"string","description":"Synthetic requests only","enum":["standard","single","partial","unavailable","no_routes","quota"]},
         "include_arrival_plans":{"type":"boolean","default":false,"description":"Include 15-minute arrival-deadline recommendations computed from the same routes and departure scores."}
       },"allOf":[
+        {"if":{"required":["trip_type"],"properties":{"trip_type":{"const":"loop"}}},"then":{"required":["target_distance_m"]},"else":{"required":["end"],"not":{"required":["target_distance_m"]}}},
         {"if":{"required":["data_mode"],"properties":{"data_mode":{"const":"recorded"}}},"then":{"required":["replay_id"]},"else":{"not":{"required":["replay_id"]}}},
         {"if":{"required":["scenario"]},"then":{"required":["data_mode"],"properties":{"data_mode":{"const":"synthetic"}}}}
       ]},
@@ -271,7 +275,22 @@
         "recommended":{"anyOf":[{"$ref":"#/components/schemas/ArrivalChoice"},{"type":"null"}]},"latest_feasible":{"anyOf":[{"$ref":"#/components/schemas/ArrivalChoice"},{"type":"null"}]},
         "reduction_vs_latest_pct":{"type":["number","null"],"minimum":0},"similar_to_latest":{"type":"boolean"},"reason":{"enum":[null,"no_feasible_scores","no_feasible_departure"]}
       }},
+      "OptimizedDepartureChoice":{"type":"object","required":["route_id","departure_utc","arrival_utc","distance_m","duration_s","dose_ug","mean_pm25_ug_m3"],"properties":{
+        "route_id":{"type":"string"},"departure_utc":{"type":"string","format":"date-time"},"arrival_utc":{"type":"string","format":"date-time"},
+        "distance_m":{"type":["number","null"],"minimum":0},"duration_s":{"type":"number","exclusiveMinimum":0},
+        "dose_ug":{"type":"number","minimum":0},"mean_pm25_ug_m3":{"type":["number","null"],"minimum":0}
+      }},
+      "OptimizedDeparture":{"type":"object","required":["recommended","earliest_best","reduction_vs_earliest_pct","similar_to_earliest","reason"],"properties":{
+        "recommended":{"anyOf":[{"$ref":"#/components/schemas/OptimizedDepartureChoice"},{"type":"null"}]},
+        "earliest_best":{"anyOf":[{"$ref":"#/components/schemas/OptimizedDepartureChoice"},{"type":"null"}]},
+        "reduction_vs_earliest_pct":{"type":["number","null"]},"similar_to_earliest":{"type":"boolean"},
+        "reason":{"enum":[null,"no_scores"]}
+      }},
       "Comparison":{"allOf":[{"$ref":"#/components/schemas/Metadata"},{"type":"object","required":["routes","route_provenance","options","assumptions"],"properties":{
+        "trip_type":{"type":"string","enum":["point_to_point","loop"],"description":"Present when loop routing was requested."},
+        "target_distance_m":{"type":"number","minimum":1000,"maximum":10000,"description":"Target round-trip distance in metres when trip_type is loop."},
+        "loop_seed":{"type":"integer","minimum":0,"maximum":1000000,"description":"Echoed base seed when supplied on a loop request."},
+        "optimized_departure":{"$ref":"#/components/schemas/OptimizedDeparture","description":"Lowest-estimated-dose (route, departure) across all scored options for loop trips."},
         "routes":{"type":"array","minItems":1,"maxItems":3,"items":{"$ref":"#/components/schemas/Route"}},
         "route_provenance":{"type":"string"},"options":{"type":"array","minItems":8,"maxItems":8,"items":{"$ref":"#/components/schemas/Option"}},
         "arrival_plans":{"type":"array","items":{"$ref":"#/components/schemas/ArrivalPlan"},"description":"Present when include_arrival_plans is true. Deadlines progress in 15-minute increments through the latest candidate arrival."},

@@ -7,9 +7,9 @@
  */
 import "./RouteOptions.css";
 import type { CompareResponse, DepartureOption, RouteScore } from "../api/types";
-import { ROLE_LABEL, formatMinutes, routeRole, vsFastest } from "../lib/compare";
+import { formatMinutes, routeLabel, routeRole, vsFastest } from "../lib/compare";
 import { formatDose } from "../lib/exposure";
-import { formatDistance } from "../lib/format";
+import { formatDistance, formatPm25 } from "../lib/format";
 
 interface RouteOptionsProps {
   data: CompareResponse;
@@ -30,6 +30,7 @@ function qualityWord(score: RouteScore | null): string | null {
 }
 
 export default function RouteOptions({ data, option, suggestedRouteId, selectedRouteId, showQuality, onSelect }: RouteOptionsProps) {
+  const isLoop = data.trip_type === "loop";
   const scoreOf = (id: string | null) => (id ? (option.scores.find((s) => s.route_id === id) ?? null) : null);
   const fastestScore = scoreOf(option.fastest_route_id);
   const ordered = [...data.routes].sort(
@@ -41,16 +42,16 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
 
   return (
     <div className="route-options">
-      <h3 className="visually-hidden">Routes</h3>
+      <h3 className="visually-hidden">{isLoop ? "Loops" : "Routes"}</h3>
       <ul className="route-options-list">
         {ordered.map((route) => {
           const role = routeRole(route.route_id, option);
           const score = scoreOf(route.route_id);
           const isFastest = route.route_id === option.fastest_route_id;
-          const compare = isFastest ? null : vsFastest(score, fastestScore, role === "lower");
+          const compare = isFastest ? null : vsFastest(score, fastestScore, role === "lower", isLoop);
           const noEstimate = !score || score.dose_ug === null;
           const quality = showQuality ? qualityWord(score) : null;
-          const name = data.routes.length === 1 ? "Only route" : ROLE_LABEL[role];
+          const name = data.routes.length === 1 ? (isLoop ? "Only loop" : "Only route") : routeLabel(role, isLoop);
           return (
             <li key={route.route_id}>
               <button
@@ -74,6 +75,9 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
                     <span className="route-option-distance">{formatDistance(route.distance_m)}</span>
                     {!noEstimate && score && (
                       <span className="route-option-dose">{formatDose(score.dose_ug!)} breathed in</span>
+                    )}
+                    {isLoop && !noEstimate && score && score.mean_pm25_ug_m3 !== null && (
+                      <span className="route-option-pm25">{formatPm25(score.mean_pm25_ug_m3)} avg</span>
                     )}
                   </span>
                   {quality && <span className="route-option-quality">{quality}</span>}

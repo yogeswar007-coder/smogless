@@ -43,6 +43,66 @@ export const ROLE_LABEL: Record<RouteRole, string> = {
   alternative: "Another route",
 };
 
+export const LOOP_ROLE_LABEL: Record<RouteRole, string> = {
+  fastest: "Shortest",
+  lower: "Less pollution",
+  both: "Shortest, least pollution",
+  alternative: "Another loop",
+};
+
+export function routeLabel(role: RouteRole, isLoop = false): string {
+  return isLoop ? LOOP_ROLE_LABEL[role] : ROLE_LABEL[role];
+}
+
+export function formatTargetKm(targetM: number): string {
+  const km = targetM / 1000;
+  return Number.isInteger(km) ? `${km} km` : `${km.toFixed(1)} km`;
+}
+
+/** Pick a fresh base seed for Mystery Run, distinct from the previous one. */
+export function pickNextLoopSeed(previous: number | null): number {
+  const max = 999_999;
+  for (let i = 0; i < 8; i++) {
+    const candidate = 1 + Math.floor(Math.random() * max);
+    if (candidate !== previous) return candidate;
+  }
+  return previous === 1 ? 2 : 1;
+}
+
+/**
+ * Resolve the globally lowest-dose (departure slot, route) pair for a loop
+ * comparison. Prefers the backend's `optimized_departure` when present.
+ */
+export function optimizedSlotIndex(data: CompareResponse): { slot: number; routeId: string } | null {
+  const rec = data.optimized_departure?.recommended;
+  if (rec) {
+    const targetMs = Date.parse(rec.departure_utc);
+    const slot = data.options.findIndex((o) => Date.parse(o.departure_utc) === targetMs);
+    if (slot >= 0 && data.routes.some((r) => r.route_id === rec.route_id)) {
+      return { slot, routeId: rec.route_id };
+    }
+  }
+  let best: { slot: number; routeId: string; dose: number; durationS: number; ts: number } | null = null;
+  data.options.forEach((option, slot) => {
+    const ts = Date.parse(option.departure_utc);
+    for (const route of data.routes) {
+      const score = scoreFor(option, route.route_id);
+      if (!hasDose(score)) continue;
+      if (
+        !best ||
+        score.dose_ug < best.dose ||
+        (score.dose_ug === best.dose &&
+          (route.duration_s < best.durationS ||
+            (route.duration_s === best.durationS &&
+              (ts < best.ts || (ts === best.ts && route.route_id < best.routeId)))))
+      ) {
+        best = { slot, routeId: route.route_id, dose: score.dose_ug, durationS: route.duration_s, ts };
+      }
+    }
+  });
+  return best ? { slot: (best as { slot: number; routeId: string }).slot, routeId: (best as { slot: number; routeId: string }).routeId } : null;
+}
+
 /** Below this, two doses are reported as "similar" rather than as a winner. */
 export const SIMILAR_PCT = 2;
 
@@ -187,11 +247,17 @@ export function vsFastest(
   score: RouteScore | null,
   fastest: RouteScore | null,
   titled = false,
+  isLoop = false,
 ): { text: string; tone: "better" | "worse" | "same" } | null {
   const pct = reductionPct(fastest, score);
   if (pct === null) return null;
-  if (Math.abs(pct) < SIMILAR_PCT) return { text: titled ? "About the same as the fastest" : "About the same to breathe", tone: "same" };
-  if (pct > 0) return { text: titled ? `Breathe ${formatPct(pct)} less than on the fastest` : `Breathe ${formatPct(pct)} less`, tone: "better" };
+  const baseline = isLoop ? "shortest" : "fastest";
+  if (Math.abs(pct) < SIMILAR_PCT) {
+    return { text: titled ? `About the same as the ${baseline}` : "About the same to breathe", tone: "same" };
+  }
+  if (pct > 0) {
+    return { text: titled ? `Breathe ${formatPct(pct)} less than on the ${baseline}` : `Breathe ${formatPct(pct)} less`, tone: "better" };
+  }
   return { text: `Breathe ${formatPct(-pct)} more`, tone: "worse" };
 }
 
@@ -228,39 +294,43 @@ export function recommendedRouteId(summary: SlotSummary): string | null {
 /**
  * The answer, in a few words. Like a ride app: tell people what to do.
  */
-export function headline(summary: SlotSummary): string {
+export function headline(summary: SlotSummary, isLoop = false): string {
+  const noun = isLoop ? "loop" : "route";
+  const baseline = isLoop ? "shortest" : "fastest";
   switch (summary.kind) {
     case "no_routes":
-      return "No routes found";
+      return isLoop ? "No loops found" : "No routes found";
     case "single_route":
-      return "One route found";
+      return isLoop ? "One loop found" : "One route found";
     case "no_scores":
       return "We can't compare pollution here";
     case "same_route":
-      return "Take the fastest route";
+      return `Take the ${baseline} ${noun}`;
     case "different":
       if (summary.reductionPct === null) return "We can't compare pollution here";
-      if (summary.reductionPct < SIMILAR_PCT) return "Take the fastest route";
-      return "Take the less polluted route";
+      if (summary.reductionPct < SIMILAR_PCT) return `Take the ${baseline} ${noun}`;
+      return `Take the less polluted ${noun}`;
   }
 }
 
 /** The one line under the headline that says why. Numbers come only from the payload. */
-export function subline(summary: SlotSummary): string | null {
+export function subline(summary: SlotSummary, isLoop = false): string | null {
+  const noun = isLoop ? "loop" : "route";
+  const plural = isLoop ? "loops" : "routes";
   switch (summary.kind) {
     case "no_routes":
       return null;
     case "single_route":
-      return "There's no other route to compare, but when you leave still matters.";
+      return `There's no other ${noun} to compare, but when you leave still matters.`;
     case "no_scores":
-      return "There isn't enough air data, so routes are sorted by time.";
+      return `There isn't enough air data, so ${plural} are sorted by time.`;
     case "same_route":
       return summary.missingCount > 0
-        ? "You'd also breathe the least pollution on it, of the routes we could check."
+        ? `You'd also breathe the least pollution on it, of the ${plural} we could check.`
         : "You'd also breathe the least pollution on it.";
     case "different": {
-      if (summary.reductionPct === null) return "One route has no estimate, so routes are sorted by time.";
-      if (summary.reductionPct < SIMILAR_PCT) return "You'd breathe about the same pollution on every route.";
+      if (summary.reductionPct === null) return `One ${noun} has no estimate, so ${plural} are sorted by time.`;
+      if (summary.reductionPct < SIMILAR_PCT) return `You'd breathe about the same pollution on every ${noun}.`;
       const minutes = Math.round(summary.detourS / 60);
       return `Breathe ${formatPct(summary.reductionPct)} less pollution, ${minutes > 0 ? `${minutes} min longer` : "same time"}.`;
     }
@@ -268,9 +338,9 @@ export function subline(summary: SlotSummary): string | null {
 }
 
 /** Shown only when a route the headline compares against could not be checked. */
-export function coverageNote(summary: SlotSummary): string | null {
+export function coverageNote(summary: SlotSummary, isLoop = false): string | null {
   if (summary.kind !== "different" || summary.missingCount === 0) return null;
-  return `We couldn't check the air on ${summary.missingCount} of ${summary.total} routes.`;
+  return `We couldn't check the air on ${summary.missingCount} of ${summary.total} ${isLoop ? "loops" : "routes"}.`;
 }
 
 /** The strip's hint about a better time, or null. */

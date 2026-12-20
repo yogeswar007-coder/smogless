@@ -9,10 +9,10 @@ class Problem(Exception):
         self.status, self.code = status, code
 
 
-def provider(fn, *args):
+def provider(fn, *args, **kwargs):
     for attempt in range(2):
         try:
-            return fn(*args)
+            return fn(*args, **kwargs)
         except (TimeoutError, ConnectionError, URLError) as exc:
             status = getattr(exc, "code", 0)
             if status == 429:
@@ -30,6 +30,11 @@ def fetch():
 def candidates(*args):
     from routing.provider import get_candidate_routes
     return provider(get_candidate_routes, *args)
+
+
+def round_trip_candidates(*args, **kwargs):
+    from routing.provider import get_round_trip_candidates
+    return provider(get_round_trip_candidates, *args, **kwargs)
 
 
 def score(*args):

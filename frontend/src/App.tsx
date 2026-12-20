@@ -5,7 +5,7 @@
 import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { ContextResponse, DataMode, Landmark, LonLat, Mode, Place } from "./api/types";
 import { ApiError, compare, getContext, nearbyPlaces, reversePlace, usingFixtures } from "./api/client";
-import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
+import { initialState, isLoopTrip, reducer, type ContextState, type Endpoint, type UiTripType, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
 import { dayLabel, nextHalfHour, pickTripDate, schoolWindowStart } from "./lib/tripDate";
@@ -17,7 +17,7 @@ import RouteComparison from "./components/RouteComparison";
 import { schoolPlan } from "./components/ArrivalPlanner";
 import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/IndoorPlaces";
 import { indoorTripSummary } from "./lib/indoorTrip";
-import { POOR_PM25, cleanestMeanAt } from "./lib/compare";
+import { POOR_PM25, cleanestMeanAt, formatTargetKm, pickNextLoopSeed } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
 import AirBriefing from "./components/AirBriefing";
 import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
@@ -145,13 +145,23 @@ export default function App() {
     inFlight.current = null;
   };
 
-  const runCompare = (start: LonLat, end: LonLat, mode: Mode) => {
+  const runCompare = (
+    start: LonLat,
+    end: LonLat | null,
+    mode: Mode,
+    overrides?: { tripType?: UiTripType; targetDistanceM?: number; loopSeed?: number | null; optimizeDeparture?: boolean },
+  ) => {
     if (!context) return;
+    const tripType = overrides?.tripType ?? state.tripType;
+    const targetDistanceM = overrides?.targetDistanceM ?? state.targetDistanceM;
+    const loopSeed = overrides?.loopSeed !== undefined ? overrides.loopSeed : state.loopSeed;
+    const optimizeDeparture = overrides?.optimizeDeparture ?? tripType === "mystery";
+    if (tripType === "point_to_point" && !end) return;
     cancelInFlight();
     const controller = new AbortController();
     inFlight.current = controller;
     const requestId = ++requestCounter.current;
-    dispatch({ type: "compare_started", requestId });
+    dispatch({ type: "compare_started", requestId, optimizeDeparture });
     // Live data: the next morning that's wholly ahead of the latest reading and inside the forecast.
     const trip = context.data_mode === "live" ? { date: activeWindow.slice(0, 10) } : pickTripDate(context);
     if ("problem" in trip) {
@@ -172,8 +182,15 @@ export default function App() {
       params.set("window", activeWindow);
       window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
     }
+    const tripPayload = isLoopTrip(tripType)
+      ? {
+          trip_type: "loop" as const,
+          target_distance_m: targetDistanceM,
+          ...(tripType === "mystery" && typeof loopSeed === "number" ? { loop_seed: loopSeed } : {}),
+        }
+      : { end: end! };
     compare(
-      { start, end, mode, date_local: trip.date, data_mode: context.data_mode, include_arrival_plans: true, ...scenario, ...replay, ...windowParams },
+      { start, ...tripPayload, mode, date_local: trip.date, data_mode: context.data_mode, include_arrival_plans: true, ...scenario, ...replay, ...windowParams },
       controller.signal,
     )
       .then((data) => dispatch({ type: "compare_succeeded", requestId, data }))
@@ -186,7 +203,9 @@ export default function App() {
 
   // --- Trip inputs -----------------------------------------------------------
 
-  const otherEndpoint = (which: Which) => (which === "start" ? state.end : state.start);
+  const isLoop = isLoopTrip(state.tripType);
+  const isMystery = state.tripType === "mystery";
+  const otherEndpoint = (which: Which) => (isLoop ? null : which === "start" ? state.end : state.start);
 
   /** Validates and sets an endpoint; returns false (and explains why) if rejected. */
   const trySetEndpoint = (which: Which, endpoint: Endpoint): boolean => {
@@ -202,11 +221,15 @@ export default function App() {
   };
 
   const handleMapClick = (point: LonLat) => {
-    const target: Which | null = state.picking ?? (!state.start ? "start" : !state.end ? "end" : null);
+    const target: Which | null = isLoop
+      ? (state.picking ?? (!state.start ? "start" : null))
+      : (state.picking ?? (!state.start ? "start" : !state.end ? "end" : null));
     if (!target) {
       dispatch({
         type: "notice",
-        message: "Both points are set. Drag a marker to move it, or use the pick buttons in the panel.",
+        message: isLoop
+          ? "Starting point is set. Drag the marker to move it, or use the pick button in the panel."
+          : "Both points are set. Drag a marker to move it, or use the pick buttons in the panel.",
       });
       return;
     }
@@ -402,8 +425,32 @@ export default function App() {
     if (!demoTrip) return;
     const start = { coord: demoTrip.start.coord, landmarkId: demoTrip.start.id };
     const end = { coord: demoTrip.end.coord, landmarkId: demoTrip.end.id };
-    dispatch({ type: "trip_set", start, end, mode: demoTrip.mode });
-    runCompare(start.coord, end.coord, demoTrip.mode);
+    dispatch({ type: "trip_set", start, end, mode: demoTrip.mode, tripType: "point_to_point" });
+    runCompare(start.coord, end.coord, demoTrip.mode, { tripType: "point_to_point" });
+  };
+
+  const runDemoLoop = () => {
+    if (!context) return;
+    const indiaGate = landmarkById(context, "india-gate") ?? context.landmarks[0];
+    if (!indiaGate) return;
+    const start = { coord: indiaGate.coord, landmarkId: indiaGate.id };
+    dispatch({ type: "trip_set", start, end: null, mode: "run", tripType: "loop", targetDistanceM: 5000, loopSeed: null });
+    runCompare(start.coord, null, "run", { tripType: "loop", targetDistanceM: 5000, loopSeed: null, optimizeDeparture: false });
+  };
+
+  const discoverMystery = (startOverride: Endpoint | null = state.start, distanceM = state.targetDistanceM) => {
+    if (!context || !startOverride) return;
+    const targetDistanceM = distanceM === 3000 || distanceM === 5000 ? distanceM : 5000;
+    const seed = pickNextLoopSeed(state.loopSeed);
+    dispatch({ type: "trip_set", start: startOverride, end: null, mode: "run", tripType: "mystery", targetDistanceM, loopSeed: seed });
+    runCompare(startOverride.coord, null, "run", { tripType: "mystery", targetDistanceM, loopSeed: seed, optimizeDeparture: true });
+  };
+
+  const runDemoMystery = () => {
+    if (!context) return;
+    const indiaGate = landmarkById(context, "india-gate") ?? context.landmarks[0];
+    if (!indiaGate) return;
+    discoverMystery({ coord: indiaGate.coord, landmarkId: indiaGate.id }, 5000);
   };
 
   /**
@@ -426,7 +473,13 @@ export default function App() {
   };
 
   const compareCurrent = () => {
-    if (state.start && state.end) runCompare(state.start.coord, state.end.coord, state.mode);
+    if (isMystery) {
+      discoverMystery();
+    } else if (isLoop) {
+      if (state.start) runCompare(state.start.coord, null, state.mode);
+    } else if (state.start && state.end) {
+      runCompare(state.start.coord, state.end.coord, state.mode);
+    }
   };
 
   // --- Shareable link ----------------------------------------------------------
@@ -436,9 +489,38 @@ export default function App() {
     if (!context || linkApplied.current) return;
     linkApplied.current = true;
     const start = LINK.start ? resolvePlace(LINK.start, context.landmarks) : null;
+    const mode = LINK.mode && context.modes.find((m) => m.mode === LINK.mode)?.available ? LINK.mode : state.mode;
+    if (LINK.loop !== null) {
+      setSchool(null);
+      const linkTripType: UiTripType = LINK.mystery ? "mystery" : "loop";
+      const linkMode: Mode = LINK.mystery ? "run" : mode;
+      const linkDistance = LINK.mystery && LINK.loop !== 3000 && LINK.loop !== 5000 ? 5000 : LINK.loop;
+      const linkSeed = LINK.mystery ? (LINK.seed ?? pickNextLoopSeed(null)) : null;
+      const problem =
+        LINK.start && !start
+          ? "This link names a place we don't know, so it was left out."
+          : start
+            ? endpointProblem(start.coord, null, context.pilot.bbox, context.pilot.max_route_m)
+            : null;
+      if (start && !problem) {
+        dispatch({ type: "trip_set", start, end: null, mode: linkMode, tripType: linkTripType, targetDistanceM: linkDistance, loopSeed: linkSeed });
+        runCompare(start.coord, null, linkMode, {
+          tripType: linkTripType,
+          targetDistanceM: linkDistance,
+          loopSeed: linkSeed,
+          optimizeDeparture: LINK.mystery,
+        });
+        return;
+      }
+      dispatch({ type: "trip_type_set", tripType: linkTripType });
+      dispatch({ type: "target_distance_set", distanceM: linkDistance });
+      if (linkSeed !== null) dispatch({ type: "loop_seed_set", seed: linkSeed });
+      if (linkMode !== state.mode) dispatch({ type: "mode_set", mode: linkMode });
+      if (problem) dispatch({ type: "notice", message: problem });
+      return;
+    }
     const end = LINK.end ? resolvePlace(LINK.end, context.landmarks) : null;
     if (!LINK.start && !LINK.end) return;
-    const mode = LINK.mode && context.modes.find((m) => m.mode === LINK.mode)?.available ? LINK.mode : state.mode;
     const problem =
       (LINK.start && !start) || (LINK.end && !end)
         ? "This link names a place we don't know, so it was left out."
@@ -447,8 +529,8 @@ export default function App() {
             endpointProblem(start.coord, end.coord, context.pilot.bbox, context.pilot.max_route_m)
           : null;
     if (start && end && !problem) {
-      dispatch({ type: "trip_set", start, end, mode });
-      runCompare(start.coord, end.coord, mode);
+      dispatch({ type: "trip_set", start, end, mode, tripType: "point_to_point" });
+      runCompare(start.coord, end.coord, mode, { tripType: "point_to_point" });
       return;
     }
     if (mode !== state.mode) dispatch({ type: "mode_set", mode });
@@ -470,7 +552,7 @@ export default function App() {
 
   // A school walk opens on its plan: the time and route that get there before school starts with the least smog.
   useEffect(() => {
-    if (!results || !school) return;
+    if (!results || !school || isLoop) return;
     const plan = schoolPlan(results, school);
     if (!plan || plan.slot < 0) return;
     dispatch({ type: "slot_set", slot: plan.slot });
@@ -482,13 +564,22 @@ export default function App() {
   const selectedAt = results?.options[state.slot] ? formatTimeIST(results.options[state.slot]!.departure_utc) : null;
   useEffect(() => {
     if (!linkApplied.current) return;
-    const search = tripLinkSearch(window.location.search, { start: state.start, end: state.end, mode: state.mode, at: selectedAt, school });
+    const search = tripLinkSearch(window.location.search, {
+      start: state.start,
+      end: state.end,
+      tripType: state.tripType,
+      targetDistanceM: state.targetDistanceM,
+      loopSeed: state.loopSeed,
+      mode: state.mode,
+      at: selectedAt,
+      school: isLoop ? null : school,
+    });
     if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}`);
-  }, [state.start, state.end, state.mode, selectedAt, school]);
+  }, [state.start, state.end, state.tripType, state.targetDistanceM, state.loopSeed, state.mode, selectedAt, school, isLoop]);
 
   // --- Render ----------------------------------------------------------------
 
-  const showIntro = !state.start && !state.end && state.compare.status === "idle";
+  const showIntro = (isLoop ? !state.start : !state.start && !state.end) && state.compare.status === "idle";
 
   const comparison = context ? (
     <RouteComparison
@@ -496,11 +587,22 @@ export default function App() {
       slot={state.slot}
       selectedRouteId={state.selectedRouteId}
       onSlot={(slot) => dispatch({ type: "slot_set", slot })}
-      canUseDemo={!!demoTrip && !onDemoTrip}
+      canUseDemo={!!demoTrip && !onDemoTrip && !isLoop}
       canUseBundledDemo={!usingFixtures}
+      isLoop={isLoop}
+      isMystery={isMystery}
+      targetDistanceM={state.targetDistanceM}
+      isFixtureData={usingFixtures}
+      onShuffleMystery={() => discoverMystery()}
       mode={state.mode}
-      schoolStart={school}
-      tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
+      schoolStart={isLoop ? null : school}
+      tripName={
+        isMystery
+          ? `${endpointName(state.start, context.landmarks)} ${formatTargetKm(state.targetDistanceM)} mystery run`
+          : isLoop
+            ? `${endpointName(state.start, context.landmarks)} ${formatTargetKm(state.targetDistanceM)} loop`
+            : `${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`
+      }
       validation={context.validation}
       center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
       onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
@@ -565,6 +667,8 @@ export default function App() {
             <TripControls
               landmarks={context.landmarks}
               modes={context.modes}
+              tripType={state.tripType}
+              targetDistanceM={state.targetDistanceM}
               start={state.start}
               end={state.end}
               mode={state.mode}
@@ -580,6 +684,17 @@ export default function App() {
               }}
               demoTrip={demoTrip}
               onDemoTrip={runDemoTrip}
+              onDemoLoop={runDemoLoop}
+              onDemoMystery={runDemoMystery}
+              onTripType={(tripType) => {
+                cancelInFlight();
+                if (isLoopTrip(tripType)) setSchool(null);
+                dispatch({ type: "trip_type_set", tripType });
+              }}
+              onTargetDistance={(distanceM) => {
+                cancelInFlight();
+                dispatch({ type: "target_distance_set", distanceM });
+              }}
               onPick={(which) => dispatch({ type: "picking_set", which })}
               onLandmark={handleLandmark}
               onPlace={handlePlace}
@@ -626,6 +741,7 @@ export default function App() {
               stations={context.stations}
               start={state.start}
               end={state.end}
+              isLoop={isLoop}
               picking={state.picking}
               routes={results?.routes ?? null}
               option={results?.options[state.slot]}

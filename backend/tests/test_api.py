@@ -159,3 +159,84 @@ class Integration(unittest.TestCase):
                     self.call(status, data_mode="live")
                 self.assertEqual(fn.call_count, attempts)
                 self.assertNotIn("77.21", str(log.call_args))
+
+    def test_loop_synthetic_contract_and_validation(self):
+        base = dict(start=[77.2295, 28.6129], mode="run", date_local=self.q["date_local"],
+                    data_mode="synthetic", trip_type="loop", target_distance_m=5000, include_arrival_plans=True)
+        event = dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare", body=json.dumps(base))
+        first = handler(event)
+        second = handler(event)
+        self.assertEqual(first["statusCode"], 200, first)
+        self.assertEqual(first["headers"]["X-Route-Cache"], "MISS")
+        self.assertEqual(second["headers"]["X-Route-Cache"], "HIT")
+        data = json.loads(first["body"])
+        self.assertEqual(data["trip_type"], "loop")
+        self.assertEqual(data["target_distance_m"], 5000.0)
+        self.assertEqual(len(data["routes"]), 3)
+        self.assertEqual(len(data["options"]), 8)
+        self.assertTrue(all(r["geometry"]["coordinates"][0] == r["geometry"]["coordinates"][-1] for r in data["routes"]))
+        self.assertTrue(len(data["arrival_plans"]) > 0)
+
+        # Accepting explicit end == start.
+        same_end = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                                body=json.dumps(dict(base, end=base["start"]))))
+        self.assertEqual(same_end["statusCode"], 200, same_end)
+
+        # Mystery Run: loop_seed echoes, rotates synthetic loops, uses distinct cache key, and optimizes departure.
+        self.assertIsNotNone(data["optimized_departure"]["recommended"])
+        seed1 = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                             body=json.dumps(dict(base, target_distance_m=3000, loop_seed=101))))
+        seed2 = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                             body=json.dumps(dict(base, target_distance_m=3000, loop_seed=202))))
+        self.assertEqual(seed1["statusCode"], 200)
+        self.assertEqual(seed2["statusCode"], 200)
+        self.assertEqual(seed1["headers"]["X-Route-Cache"], "MISS")
+        self.assertEqual(seed2["headers"]["X-Route-Cache"], "MISS")
+        s1_data, s2_data = json.loads(seed1["body"]), json.loads(seed2["body"])
+        self.assertEqual(s1_data["loop_seed"], 101)
+        self.assertNotEqual(s1_data["routes"][0]["route_id"], s2_data["routes"][0]["route_id"])
+        self.assertNotEqual(s1_data["routes"][0]["geometry"], s2_data["routes"][0]["geometry"])
+        self.assertIsNotNone(s1_data["optimized_departure"]["recommended"])
+
+        # Target 10 km filters oversized synthetic variants cleanly instead of failing.
+        ten_km = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                              body=json.dumps(dict(base, target_distance_m=10000))))
+        self.assertEqual(ten_km["statusCode"], 200, ten_km)
+        self.assertTrue(all(r["distance_m"] <= 10000 for r in json.loads(ten_km["body"])["routes"]))
+
+        # Synthetic scenarios work for loop mode.
+        single = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                              body=json.dumps(dict(base, scenario="single"))))
+        self.assertEqual(single["statusCode"], 200)
+        self.assertEqual(len(json.loads(single["body"])["routes"]), 1)
+
+        no_routes = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                                 body=json.dumps(dict(base, scenario="no_routes"))))
+        self.assertEqual(no_routes["statusCode"], 422)
+
+        quota = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare",
+                             body=json.dumps(dict(base, scenario="quota"))))
+        self.assertEqual(quota["statusCode"], 429)
+
+        # Validation errors.
+        bad_cases = [
+            (400, dict(trip_type="round")),
+            (400, dict(trip_type="loop", target_distance_m=None)),
+            (400, dict(trip_type="loop", target_distance_m="5000")),
+            (400, dict(trip_type="loop", target_distance_m=5000, loop_seed=True)),
+            (400, dict(trip_type="loop", target_distance_m=5000, loop_seed=1.5)),
+            (400, dict(trip_type="loop", target_distance_m=5000, loop_seed=-5)),
+            (400, dict(trip_type="loop", target_distance_m=5000, loop_seed=1_000_001)),
+            (400, dict(trip_type="point_to_point", target_distance_m=None, loop_seed=10)),
+            (400, dict(trip_type="point_to_point", target_distance_m=5000)),
+            (422, dict(trip_type="loop", target_distance_m=500)),
+            (422, dict(trip_type="loop", target_distance_m=12000)),
+            (422, dict(trip_type="loop", target_distance_m=5000, end=[77.21, 28.61])),
+            (422, dict(trip_type="loop", target_distance_m=5000, data_mode="recorded", replay_id="test")),
+        ]
+        for expected_status, changes in bad_cases:
+            payload = dict(base, **changes)
+            if changes.get("trip_type") == "point_to_point":
+                payload["end"] = [77.21, 28.61]
+            resp = handler(dict(requestContext={"http": {"method": "POST"}}, rawPath="/v1/compare", body=json.dumps(payload)))
+            self.assertEqual(resp["statusCode"], expected_status, (changes, resp))

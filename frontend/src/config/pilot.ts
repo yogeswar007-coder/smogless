@@ -12,6 +12,13 @@ export const PILOT_NAME = "Central Delhi pilot";
 /** Longest trip the pilot accepts, from the shared README. */
 export const MAX_ROUTE_M = 10_000;
 
+/** Target round-trip distances offered in the loop selector (metres).
+ * Capped at 5 km in the UI because ORS loops in Delhi regularly overshoot target length by 10–80%. */
+export const LOOP_DISTANCES_M = [2000, 3000, 5000] as const;
+
+/** Target distances offered in Mystery Run mode (metres). */
+export const MYSTERY_DISTANCES_M = [3000, 5000] as const;
+
 /** Real place coordinates (WGS84, [lon, lat]) used for the place pickers. */
 export const LANDMARKS: Landmark[] = [
   { id: "india-gate", name: "India Gate", coord: [77.2295, 28.6129] },

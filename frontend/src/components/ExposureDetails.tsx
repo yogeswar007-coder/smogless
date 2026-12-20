@@ -7,7 +7,7 @@
  */
 import "./ExposureDetails.css";
 import type { CompareResponse, ValidationReport } from "../api/types";
-import { ROLE_LABEL, routeRole } from "../lib/compare";
+import { routeLabel, routeRole } from "../lib/compare";
 import { WHO_DAILY_PM25, doseFormula, doseSeries, formatDose, formatSitting, niceTicks, qualityNote, sittingMinutes, whoMultiple } from "../lib/exposure";
 import { pm25Band, testedOn } from "../lib/aqi";
 import { formatDistance, formatPm25, formatTimeIST } from "../lib/format";
@@ -132,7 +132,8 @@ export default function ExposureDetails({ data, slot, routeId, validation, onSlo
 
   const score = option.scores.find((s) => s.route_id === routeId) ?? null;
   const role = routeRole(routeId, option);
-  const name = data.routes.length === 1 ? "Only route" : ROLE_LABEL[role];
+  const isLoop = data.trip_type === "loop";
+  const name = data.routes.length === 1 ? (isLoop ? "Only loop" : "Only route") : routeLabel(role, isLoop);
   const formula = doseFormula(score, route, data.assumptions.breathing_rate_l_min);
   const quality = qualityNote(score);
   const near = score?.nearest_station_m ?? null;

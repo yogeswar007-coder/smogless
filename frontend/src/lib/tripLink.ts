@@ -14,6 +14,12 @@ export type PlaceRef = { landmarkId: string } | { coord: LonLat };
 export interface TripLink {
   start: PlaceRef | null;
   end: PlaceRef | null;
+  /** Target round-trip distance in metres (1000–10000), when ?loop= is set. */
+  loop: number | null;
+  /** True when ?mystery=1 is set on a loop link. */
+  mystery: boolean;
+  /** Optional base seed (0–1000000) so a shared Mystery Run reproduces the same loops. */
+  seed: number | null;
   mode: Mode | null;
   /** Departure time in IST, "HH:MM". */
   at: string | null;
@@ -54,10 +60,20 @@ export function parseTripLink(search: string): TripLink {
   const mode = q.get("mode");
   const data = q.get("data");
   const at = q.get("at");
-  const school = q.get("school");
+  const rawLoop = q.get("loop");
+  const loopNum = rawLoop && /^\d+$/.test(rawLoop) ? Number(rawLoop) : NaN;
+  const loop = Number.isFinite(loopNum) && loopNum >= 1000 && loopNum <= 10000 ? loopNum : null;
+  const rawSeed = q.get("seed");
+  const seedNum = rawSeed && /^\d+$/.test(rawSeed) ? Number(rawSeed) : NaN;
+  const seed = loop !== null && Number.isFinite(seedNum) && seedNum >= 0 && seedNum <= 1_000_000 ? seedNum : null;
+  const mystery = loop !== null && q.get("mystery") === "1";
+  const school = loop === null ? q.get("school") : null;
   return {
     start: parsePlace(q.get("start")),
     end: parsePlace(q.get("end")),
+    loop,
+    mystery,
+    seed,
     mode: MODES.includes(mode as Mode) ? (mode as Mode) : null,
     at: at && /^\d{2}:\d{2}$/.test(at) ? at : null,
     school: school && /^\d{2}:\d{2}$/.test(school) ? school : null,
@@ -84,6 +100,9 @@ export function tripLinkSearch(
   trip: {
     start: { coord: LonLat; landmarkId: string | null } | null;
     end: { coord: LonLat; landmarkId: string | null } | null;
+    tripType?: "point_to_point" | "loop" | "mystery";
+    targetDistanceM?: number;
+    loopSeed?: number | null;
     mode: Mode;
     at: string | null;
     school?: string | null;
@@ -91,11 +110,16 @@ export function tripLinkSearch(
 ): string {
   const q = new URLSearchParams(current);
   const set = (key: string, value: string | null) => (value === null ? q.delete(key) : q.set(key, value));
+  const isLoop = trip.tripType === "loop" || trip.tripType === "mystery";
+  const isMystery = trip.tripType === "mystery";
   set("start", trip.start ? formatPlace(trip.start) : null);
-  set("end", trip.end ? formatPlace(trip.end) : null);
-  set("mode", trip.start || trip.end ? trip.mode : null);
+  set("end", isLoop ? null : trip.end ? formatPlace(trip.end) : null);
+  set("loop", isLoop && trip.targetDistanceM ? String(Math.round(trip.targetDistanceM)) : null);
+  set("mystery", isMystery ? "1" : null);
+  set("seed", isMystery && typeof trip.loopSeed === "number" ? String(trip.loopSeed) : null);
+  set("mode", trip.start || (!isLoop && trip.end) ? trip.mode : null);
   set("at", trip.at);
-  set("school", trip.start || trip.end ? (trip.school ?? null) : null);
+  set("school", !isLoop && (trip.start || trip.end) ? (trip.school ?? null) : null);
   const text = q.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
   return text ? `?${text}` : "";
 }

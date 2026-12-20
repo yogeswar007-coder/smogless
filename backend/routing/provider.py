@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
@@ -14,6 +15,7 @@ from .segments import (
     MAX_ROUTE_DISTANCE_M,
     build_route,
     deduplicate_routes,
+    is_finite_number,
     is_positive_number,
     valid_point,
 )
@@ -22,6 +24,9 @@ from .segments import (
 ORS_BASE_URL = "https://api.heigit.org/openrouteservice/v2/directions"
 DEFAULT_TIMEOUT_S = 8.0
 MAX_CANDIDATES = 3
+ROUND_TRIP_SEEDS: tuple[int, ...] = (1, 17, 42)
+ROUND_TRIP_POINTS = 5
+MIN_ROUND_TRIP_LENGTH_M = 1_000.0
 DEFAULT_ATTRIBUTION = "OpenRouteService / © OpenStreetMap contributors"
 
 MODE_PROFILES: dict[str, str] = {
@@ -127,6 +132,34 @@ def _is_no_route_http_error(exc: HTTPError) -> bool:
     return type(code) is int and code in _NO_ROUTE_ORS_CODES
 
 
+def _resolve_ors_config(
+    profile: str,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+) -> tuple[str, str]:
+    key = (api_key if api_key is not None else os.environ.get("ORS_API_KEY", "")).strip()
+    if not key:
+        raise RuntimeError("ORS_API_KEY environment variable is not set.")
+    endpoint_base = (base_url or os.environ.get("ORS_BASE_URL") or ORS_BASE_URL).rstrip("/")
+    return f"{endpoint_base}/{profile}/geojson", key
+
+
+def _post_ors_geojson(url: str, body: dict[str, Any], key: str, timeout_s: float) -> dict[str, Any]:
+    request = Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": key,
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/geo+json, application/json",
+        },
+        method="POST",
+    )
+    with urlopen(request, timeout=timeout_s) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
 def fetch_ors_payload(
     start: Sequence[float],
     end: Sequence[float],
@@ -149,12 +182,7 @@ def fetch_ors_payload(
     if list(start) == list(end):
         raise ValueError("Start and end coordinates must be distinct.")
 
-    key = (api_key if api_key is not None else os.environ.get("ORS_API_KEY", "")).strip()
-    if not key:
-        raise RuntimeError("ORS_API_KEY environment variable is not set.")
-
-    endpoint_base = (base_url or os.environ.get("ORS_BASE_URL") or ORS_BASE_URL).rstrip("/")
-    url = f"{endpoint_base}/{profile}/geojson"
+    url, key = _resolve_ors_config(profile, api_key=api_key, base_url=base_url)
 
     body: dict[str, Any] = {
         "coordinates": [[float(start[0]), float(start[1])], [float(end[0]), float(end[1])]],
@@ -167,18 +195,45 @@ def fetch_ors_payload(
             "share_factor": 0.6,
         }
 
-    request = Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Authorization": key,
-            "Content-Type": "application/json; charset=utf-8",
-            "Accept": "application/geo+json, application/json",
+    return _post_ors_geojson(url, body, key, timeout_s)
+
+
+def fetch_ors_round_trip_payload(
+    start: Sequence[float],
+    profile: str,
+    length_m: float,
+    *,
+    seed: int,
+    points: int = ROUND_TRIP_POINTS,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Call OpenRouteService v2 GeoJSON directions endpoint for a single round-trip loop."""
+    if not isinstance(start, (list, tuple)) or len(start) != 2 or not valid_point(*start):
+        raise ValueError(f"Invalid start coordinate: {start!r}")
+    if not is_finite_number(length_m) or not (MIN_ROUND_TRIP_LENGTH_M <= float(length_m) <= MAX_ROUTE_DISTANCE_M):
+        raise ValueError(
+            f"target_distance_m must be between {int(MIN_ROUND_TRIP_LENGTH_M)} and {int(MAX_ROUTE_DISTANCE_M)} m."
+        )
+    if type(points) is not int or points < 2:
+        raise ValueError("Round-trip points must be an integer >= 2.")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("Round-trip seed must be a non-negative integer.")
+
+    url, key = _resolve_ors_config(profile, api_key=api_key, base_url=base_url)
+    body: dict[str, Any] = {
+        "coordinates": [[float(start[0]), float(start[1])]],
+        "extra_info": ["waytype"],
+        "options": {
+            "round_trip": {
+                "length": float(length_m),
+                "points": points,
+                "seed": seed,
+            }
         },
-        method="POST",
-    )
-    with urlopen(request, timeout=timeout_s) as response:
-        return json.loads(response.read().decode("utf-8"))
+    }
+    return _post_ors_geojson(url, body, key, timeout_s)
 
 
 def get_candidate_routes(start: Sequence[float], end: Sequence[float], mode: str) -> list[dict[str, Any]]:
@@ -197,6 +252,136 @@ def get_candidate_routes(start: Sequence[float], end: Sequence[float], mode: str
             return []
         raise
     return parse_ors_geojson(payload, mode, profile)
+
+
+def round_trip_seeds_for(loop_seed: int | None) -> tuple[int, ...]:
+    """Derive 3 deterministic ORS round-trip seeds from an optional base seed."""
+    if loop_seed is None:
+        return ROUND_TRIP_SEEDS
+    if type(loop_seed) is not int or not (0 <= loop_seed <= 1_000_000):
+        raise ValueError("loop_seed must be an integer between 0 and 1000000.")
+    return (loop_seed, loop_seed + 17, loop_seed + 42)
+
+
+def get_round_trip_candidates(
+    start: Sequence[float],
+    mode: str,
+    target_distance_m: float,
+    *,
+    seeds: Sequence[int] | None = None,
+    loop_seed: int | None = None,
+    points: int = ROUND_TRIP_POINTS,
+    run_speed_kmh: float | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch and normalize up to 3 distinct round-trip loop candidates from OpenRouteService.
+
+    ORS only returns one feature per round_trip call and rejects alternative_routes
+    alongside round_trip, so distinct deterministic seeds are queried in parallel.
+    Returns [] when ORS reports no routable loop for any seed.
+    """
+    if mode not in MODE_PROFILES:
+        raise ValueError(f"Unsupported routing mode: {mode!r}")
+    if not isinstance(start, (list, tuple)) or len(start) != 2 or not valid_point(*start):
+        raise ValueError(f"Invalid start coordinate: {start!r}")
+    if not is_finite_number(target_distance_m) or not (
+        MIN_ROUND_TRIP_LENGTH_M <= float(target_distance_m) <= MAX_ROUTE_DISTANCE_M
+    ):
+        raise ValueError(
+            f"target_distance_m must be between {int(MIN_ROUND_TRIP_LENGTH_M)} and {int(MAX_ROUTE_DISTANCE_M)} m."
+        )
+    resolved_seeds = tuple(seeds) if seeds is not None else round_trip_seeds_for(loop_seed)
+    if not resolved_seeds:
+        raise ValueError("At least one round-trip seed is required.")
+
+    profile = MODE_PROFILES[mode]
+
+    def _fetch_seeds(length_m: float) -> list[tuple[dict[str, Any] | None, Exception | None]]:
+        def _fetch_one(seed: int) -> tuple[dict[str, Any] | None, Exception | None]:
+            try:
+                payload = fetch_ors_round_trip_payload(
+                    start, profile, length_m, seed=seed, points=points
+                )
+                return payload, None
+            except HTTPError as exc:
+                if _is_no_route_http_error(exc):
+                    return None, None
+                return None, exc
+            except Exception as exc:
+                return None, exc
+
+        with ThreadPoolExecutor(max_workers=len(resolved_seeds)) as executor:
+            return list(executor.map(_fetch_one, resolved_seeds))
+
+    results = _fetch_seeds(float(target_distance_m))
+
+    quota_err = next((err for _, err in results if isinstance(err, HTTPError) and err.code == 429), None)
+    if quota_err is not None:
+        raise quota_err
+
+    parsed: list[dict[str, Any]] = []
+    first_err: Exception | None = None
+    for payload, err in results:
+        if err is not None:
+            if first_err is None:
+                first_err = err
+            continue
+        if payload is not None:
+            parsed.extend(
+                parse_ors_geojson(
+                    payload,
+                    mode,
+                    profile,
+                    run_speed_kmh=run_speed_kmh,
+                    enforce_distance_cap=False,
+                )
+            )
+
+    if not parsed:
+        if first_err is not None:
+            raise first_err
+        return []
+
+    routes = deduplicate_routes(parsed)
+    within_cap = [r for r in routes if r["distance_m"] <= MAX_ROUTE_DISTANCE_M]
+    if not within_cap and float(target_distance_m) > MIN_ROUND_TRIP_LENGTH_M:
+        shortest_m = min(r["distance_m"] for r in routes)
+        retry_length = max(
+            MIN_ROUND_TRIP_LENGTH_M,
+            round(float(target_distance_m) * (MAX_ROUTE_DISTANCE_M / shortest_m) * 0.92),
+        )
+        if retry_length < float(target_distance_m) - 250.0:
+            retry_results = _fetch_seeds(retry_length)
+            retry_quota = next(
+                (err for _, err in retry_results if isinstance(err, HTTPError) and err.code == 429),
+                None,
+            )
+            if retry_quota is not None:
+                raise retry_quota
+            retry_parsed: list[dict[str, Any]] = []
+            for payload, err in retry_results:
+                if err is None and payload is not None:
+                    retry_parsed.extend(
+                        parse_ors_geojson(
+                            payload,
+                            mode,
+                            profile,
+                            run_speed_kmh=run_speed_kmh,
+                            enforce_distance_cap=False,
+                        )
+                    )
+            if retry_parsed:
+                retry_routes = deduplicate_routes(retry_parsed)
+                retry_within = [r for r in retry_routes if r["distance_m"] <= MAX_ROUTE_DISTANCE_M]
+                if retry_within:
+                    within_cap = retry_within
+                else:
+                    routes = deduplicate_routes(routes + retry_routes)
+    if within_cap:
+        routes = within_cap
+    else:
+        # Retain shortest loop so M3 returns a truthful 422 "distance" error.
+        routes = [min(routes, key=lambda r: (r["distance_m"], r["duration_s"], r["route_id"]))]
+    return routes[:MAX_CANDIDATES]
 
 
 def build_route_provenance(
