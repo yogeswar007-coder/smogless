@@ -7,8 +7,10 @@
 import "./TripControls.css";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Landmark, Mode, ModeInfo, Place } from "../api/types";
-import type { Endpoint, Which } from "../state";
+import { isLoopTrip, type Endpoint, type UiTripType, type Which } from "../state";
 import { ApiError, searchPlaces } from "../api/client";
+import { LOOP_DISTANCES_M, MYSTERY_DISTANCES_M } from "../config/pilot";
+import { formatTargetKm } from "../lib/compare";
 import { haversineM, insideBBox, type BBox } from "../lib/geo";
 import { distinctPlaces, matchingLandmarks, placeLabel } from "../lib/places";
 import { windowChoices } from "../lib/tripDate";
@@ -16,6 +18,8 @@ import { windowChoices } from "../lib/tripDate";
 interface TripControlsProps {
   landmarks: Landmark[];
   modes: ModeInfo[];
+  tripType: UiTripType;
+  targetDistanceM: number;
   start: Endpoint | null;
   end: Endpoint | null;
   mode: Mode;
@@ -33,6 +37,10 @@ interface TripControlsProps {
   whenLabel: string | null;
   demoTrip: { start: Landmark; end: Landmark; mode: Mode } | null;
   onDemoTrip: () => void;
+  onDemoLoop: () => void;
+  onDemoMystery: () => void;
+  onTripType: (tripType: UiTripType) => void;
+  onTargetDistance: (distanceM: number) => void;
   onPick: (which: Which | null) => void;
   onLandmark: (which: Which, landmarkId: string) => void;
   /** Set an endpoint from an address search result. */
@@ -141,6 +149,7 @@ function SwapIcon() {
 
 interface EndpointFieldProps {
   which: Which;
+  labelOverride?: string;
   endpoint: Endpoint | null;
   landmarks: Landmark[];
   picking: boolean;
@@ -192,10 +201,10 @@ type SearchState = { status: "idle" | "searching" | "done" } | { status: "error"
  * Suggestions: the preset places that match, then addresses from Amazon
  * Location Service. Keyboard: arrows move, Enter picks, Escape closes.
  */
-function EndpointField({ which, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox }: EndpointFieldProps) {
+function EndpointField({ which, labelOverride, endpoint, landmarks, picking, onPick, onLandmark, onPlace, onRemove, bbox }: EndpointFieldProps) {
   const id = `endpoint-${which}`;
   const listId = `${id}-options`;
-  const label = which === "start" ? "Start" : "Destination";
+  const label = labelOverride ?? (which === "start" ? "Start" : "Destination");
   // null while not editing: the field then shows the chosen place's name.
   const [query, setQuery] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
@@ -447,7 +456,11 @@ export function endpointName(endpoint: Endpoint | null, landmarks: Landmark[]): 
 }
 
 export default function TripControls(props: TripControlsProps) {
-  const { landmarks, modes, start, end, mode, picking, notice, comparing, showIntro, demoTrip } = props;
+  const { landmarks, modes, tripType, targetDistanceM, start, end, mode, picking, notice, comparing, showIntro, demoTrip } = props;
+  const isLoop = isLoopTrip(tripType);
+  const isMystery = tripType === "mystery";
+  const targetLabel = formatTargetKm(targetDistanceM);
+  const distances = isMystery ? MYSTERY_DISTANCES_M : LOOP_DISTANCES_M;
 
   if (props.collapsed) {
     const from = endpointName(start, landmarks);
@@ -459,21 +472,35 @@ export default function TripControls(props: TripControlsProps) {
           type="button"
           className="trip-card"
           onClick={props.onChangeTrip}
-          aria-label={`Change trip: ${from} to ${to}, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`}
+          aria-label={
+            isMystery
+              ? `Change mystery run: ${from}, ${targetLabel} running loop${props.whenLabel ? `, ${props.whenLabel}` : ""}`
+              : isLoop
+                ? `Change loop: ${from}, ${targetLabel} loop, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`
+                : `Change trip: ${from} to ${to}, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`
+          }
         >
           <span className="trip-card-back" aria-hidden="true">
             <BackIcon />
           </span>
-          <span className="trip-card-places">
+          <span className="trip-card-places" data-loop={isLoop || undefined}>
             <span className="trip-card-place" data-which="start">
               <span className="trip-card-name">{from}</span>
             </span>
-            <span className="trip-card-place" data-which="end">
-              <span className="trip-card-name">{to}</span>
-            </span>
+            {!isLoop && (
+              <span className="trip-card-place" data-which="end">
+                <span className="trip-card-name">{to}</span>
+              </span>
+            )}
           </span>
           <span className="trip-card-meta">
-            <span className="trip-card-mode">{MODE_GERUND[mode]}</span>
+            <span className="trip-card-mode">
+              {isMystery
+                ? `Mystery ${targetLabel} · Run`
+                : isLoop
+                  ? `${targetLabel} loop · ${MODE_GERUND[mode]}`
+                  : MODE_GERUND[mode]}
+            </span>
             {props.whenLabel && <span className="trip-card-when">{props.whenLabel}</span>}
           </span>
         </button>
@@ -481,25 +508,63 @@ export default function TripControls(props: TripControlsProps) {
     );
   }
 
-  const ready = !!start && !!end;
+  const ready = isLoop ? !!start : !!start && !!end;
   // Only display modes supported by the current data source.
   const usable = modes.filter((m) => m.available);
 
   return (
     <section className="panel-section trip" aria-labelledby="trip-heading">
       <h2 id="trip-heading" className="trip-heading">
-        Where are you going?
+        {isMystery ? "Ready for a mystery run?" : isLoop ? "Where are you starting?" : "Where are you going?"}
       </h2>
       {showIntro && (
         <p className="trip-lede">
-          Cold, still mornings trap smog near the ground. Leaving a little later or taking a quieter road can mean
-          breathing less of it.
+          {isMystery
+            ? "Pick a starting spot and 3 km or 5 km. We'll discover a fresh loop and pick the cleanest time in your window to run it."
+            : "Cold, still mornings trap smog near the ground. Leaving a little later or taking a quieter road can mean breathing less of it."}
         </p>
       )}
 
-      <div className="endpoints">
+      <fieldset className="mode-picker trip-type-picker">
+        <legend>Trip type</legend>
+        <div className="mode-options">
+          <label className="mode-option">
+            <input
+              type="radio"
+              name="trip_type"
+              value="point_to_point"
+              checked={tripType === "point_to_point"}
+              onChange={() => props.onTripType("point_to_point")}
+            />
+            <span>One way</span>
+          </label>
+          <label className="mode-option">
+            <input
+              type="radio"
+              name="trip_type"
+              value="loop"
+              checked={tripType === "loop"}
+              onChange={() => props.onTripType("loop")}
+            />
+            <span>Round trip</span>
+          </label>
+          <label className="mode-option">
+            <input
+              type="radio"
+              name="trip_type"
+              value="mystery"
+              checked={isMystery}
+              onChange={() => props.onTripType("mystery")}
+            />
+            <span>Mystery run</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div className="endpoints" data-loop={isLoop || undefined}>
         <EndpointField
           which="start"
+          labelOverride={isLoop ? "Start & finish" : undefined}
           endpoint={start}
           landmarks={landmarks}
           picking={picking === "start"}
@@ -509,27 +574,31 @@ export default function TripControls(props: TripControlsProps) {
           onRemove={props.onRemoveEndpoint}
           bbox={props.bbox}
         />
-        <EndpointField
-          which="end"
-          endpoint={end}
-          landmarks={landmarks}
-          picking={picking === "end"}
-          onPick={props.onPick}
-          onLandmark={props.onLandmark}
-          onPlace={props.onPlace}
-          onRemove={props.onRemoveEndpoint}
-          bbox={props.bbox}
-        />
-        <button
-          type="button"
-          className="icon-button swap-button"
-          aria-label="Swap start and destination"
-          title="Swap start and destination"
-          disabled={!start && !end}
-          onClick={props.onSwap}
-        >
-          <SwapIcon />
-        </button>
+        {!isLoop && (
+          <>
+            <EndpointField
+              which="end"
+              endpoint={end}
+              landmarks={landmarks}
+              picking={picking === "end"}
+              onPick={props.onPick}
+              onLandmark={props.onLandmark}
+              onPlace={props.onPlace}
+              onRemove={props.onRemoveEndpoint}
+              bbox={props.bbox}
+            />
+            <button
+              type="button"
+              className="icon-button swap-button"
+              aria-label="Swap start and destination"
+              title="Swap start and destination"
+              disabled={!start && !end}
+              onClick={props.onSwap}
+            >
+              <SwapIcon />
+            </button>
+          </>
+        )}
       </div>
 
       {!start && (
@@ -545,17 +614,44 @@ export default function TripControls(props: TripControlsProps) {
         </p>
       )}
 
-      <fieldset className="mode-picker">
-        <legend>Travel mode</legend>
-        <div className="mode-options">
-          {usable.map((m) => (
-            <label key={m.mode} className="mode-option">
-              <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} onChange={() => props.onMode(m.mode)} />
-              <span>{MODE_NAME[m.mode]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {isLoop && (
+        <fieldset className="mode-picker distance-picker">
+          <legend>Target distance</legend>
+          <div className="mode-options">
+            {distances.map((distanceM) => (
+              <label key={distanceM} className="mode-option">
+                <input
+                  type="radio"
+                  name="target_distance"
+                  value={distanceM}
+                  checked={targetDistanceM === distanceM}
+                  onChange={() => props.onTargetDistance(distanceM)}
+                />
+                <span>{formatTargetKm(distanceM)}</span>
+              </label>
+            ))}
+          </div>
+          <p className="mode-note">
+            {isMystery
+              ? "Running loop · actual distance may run slightly longer to follow real paths."
+              : "Actual loops may run slightly longer to follow real paths."}
+          </p>
+        </fieldset>
+      )}
+
+      {!isMystery && (
+        <fieldset className="mode-picker">
+          <legend>Travel mode</legend>
+          <div className="mode-options">
+            {usable.map((m) => (
+              <label key={m.mode} className="mode-option">
+                <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} onChange={() => props.onMode(m.mode)} />
+                <span>{MODE_NAME[m.mode]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       {props.when && <WhenField when={props.when} />}
 
@@ -567,21 +663,47 @@ export default function TripControls(props: TripControlsProps) {
           aria-busy={comparing}
           onClick={props.onCompare}
         >
-          {comparing ? "Comparing routes…" : ready ? "Compare routes" : "Choose a start and destination"}
+          {comparing
+            ? isMystery
+              ? "Finding a mystery loop…"
+              : isLoop
+                ? "Finding loops…"
+                : "Comparing routes…"
+            : ready
+              ? isMystery
+                ? "Discover mystery run"
+                : isLoop
+                  ? "Compare loops"
+                  : "Compare routes"
+              : isLoop
+                ? "Choose a starting point"
+                : "Choose a start and destination"}
         </button>
-        {(start || end) && (
+        {(start || (!isLoop && end)) && (
           <button type="button" className="text-button" onClick={props.onClearTrip}>
-            Clear trip
+            {isMystery ? "Clear mystery run" : isLoop ? "Clear loop" : "Clear trip"}
           </button>
         )}
       </div>
 
-      {showIntro && demoTrip && (
+      {showIntro && !isLoop && demoTrip && (
         <button type="button" className="trip-sample" onClick={props.onDemoTrip}>
           <span className="trip-sample-title">Try a sample trip</span>
           <span className="trip-sample-detail">
             {demoTrip.start.name} to {demoTrip.end.name}, {MODE_VERB[demoTrip.mode]}
           </span>
+        </button>
+      )}
+      {showIntro && isLoop && !isMystery && (
+        <button type="button" className="trip-sample" onClick={props.onDemoLoop}>
+          <span className="trip-sample-title">Try a 5 km sample loop</span>
+          <span className="trip-sample-detail">India Gate round trip, running</span>
+        </button>
+      )}
+      {showIntro && isMystery && (
+        <button type="button" className="trip-sample" onClick={props.onDemoMystery}>
+          <span className="trip-sample-title">Try a 5 km mystery run</span>
+          <span className="trip-sample-detail">India Gate, fresh loop + cleanest start time</span>
         </button>
       )}
     </section>

@@ -65,6 +65,16 @@
   border-left: 2px dotted var(--rule-strong);
 }
 
+.endpoints[data-loop]::before,
+.trip-card-places[data-loop]::before {
+  display: none;
+}
+
+.endpoints[data-loop] .endpoint-field[data-which="start"] .endpoint-glyph,
+.trip-card-places[data-loop] .trip-card-place[data-which="start"]::before {
+  box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3.5px var(--ink);
+}
+
 .endpoint-field {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 36px 36px;
@@ -324,9 +334,15 @@
   display: grid;
   place-items: center;
   min-height: 40px;
+  padding: 0 var(--s2);
   font-weight: 650;
+  text-align: center;
   cursor: pointer;
   background: var(--surface-raised);
+}
+
+.trip-type-picker .mode-option {
+  font-size: var(--text-xs);
 }
 
 .mode-option + .mode-option {

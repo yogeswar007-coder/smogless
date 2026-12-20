@@ -13,6 +13,8 @@ export type LonLat = [number, number];
 
 export type Mode = "walk" | "run" | "cycle";
 
+export type TripType = "point_to_point" | "loop";
+
 /** Exactly one of these describes where the numbers on screen came from. */
 export type DataMode = "live" | "recorded" | "synthetic";
 
@@ -31,7 +33,14 @@ export interface LineString {
 
 export interface CompareRequest {
   start: LonLat;
-  end: LonLat;
+  /** Required for point-to-point trips; omitted (or equal to start) for round trips. */
+  end?: LonLat;
+  /** Defaults to "point_to_point" on the backend. */
+  trip_type?: TripType;
+  /** Target round-trip length in metres (1000–10000); required when trip_type is "loop". */
+  target_distance_m?: number;
+  /** Optional integer base seed (0–1000000) to generate a new deterministic loop set. */
+  loop_seed?: number;
   mode: Mode;
   date_local: string; // YYYY-MM-DD in IST
   start_time_local?: string; // HH:MM in IST; live comparisons only
@@ -92,10 +101,32 @@ export interface ArrivalPlan {
   reason: "no_feasible_scores" | "no_feasible_departure" | null;
 }
 
+export interface OptimizedDepartureChoice {
+  route_id: string;
+  departure_utc: string;
+  arrival_utc: string;
+  distance_m: number | null;
+  duration_s: number;
+  dose_ug: number;
+  mean_pm25_ug_m3: number | null;
+}
+
+export interface OptimizedDeparture {
+  recommended: OptimizedDepartureChoice | null;
+  earliest_best: OptimizedDepartureChoice | null;
+  reduction_vs_earliest_pct: number | null;
+  similar_to_earliest: boolean;
+  reason: "no_scores" | null;
+}
+
 export interface CompareResponse {
   request_id: string;
   snapshot_id: string;
   data_mode: DataMode;
+  trip_type?: TripType;
+  target_distance_m?: number;
+  loop_seed?: number;
+  optimized_departure?: OptimizedDeparture;
   anchor_utc: string;
   generated_at_utc: string;
   model_version: string;

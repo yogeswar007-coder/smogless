@@ -10,10 +10,14 @@ def encode(value):
     return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))
 
 
-def route_key(start, end, mode):
+def route_key(start, end, mode, *, trip_type="point_to_point", target_distance_m=None, loop_seed=None):
     identity = [start, end, mode, os.getenv("ROUTER_VERSION", "ors-v1")]
     if mode == "run":
         identity.append(os.getenv("RUN_SPEED_KMH", "8").strip() or "8")
+    if trip_type == "loop":
+        identity.extend(["loop", round(float(target_distance_m))])
+        if loop_seed is not None:
+            identity.append(int(loop_seed))
     return "ROUTE#" + hashlib.sha256(encode(identity).encode()).hexdigest()
 
 

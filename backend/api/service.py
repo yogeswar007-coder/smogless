@@ -227,9 +227,11 @@ def context(query, log):
     return result
 
 
-def routes_for(bundle, start, end, mode, log):
+def routes_for(bundle, start, end, mode, log, *, trip_type="point_to_point", target_distance_m=None, loop_seed=None):
     source = bundle["snapshot"]["data_mode"]
     if source == "recorded":
+        if trip_type == "loop":
+            raise Problem(422, "fixture", "Recorded replays only cover their saved point-to-point trip.")
         if not bundle.get("routes"):
             raise Problem(422, "fixture", "Replay has no saved routes.")
         if bundle["query"] != dict(start=start, end=end, mode=mode):
@@ -237,7 +239,7 @@ def routes_for(bundle, start, end, mode, log):
         return bundle["routes"], bundle["route_provenance"]
 
     adapter = bundle.get("adapter", adapters)
-    key = route_key(start, end, mode)
+    key = route_key(start, end, mode, trip_type=trip_type, target_distance_m=target_distance_m, loop_seed=loop_seed)
     if source == "synthetic":
         key = adapter.cache_prefix + key
     with _ROUTE_LOCKS[hash(key) % len(_ROUTE_LOCKS)]:
@@ -251,7 +253,10 @@ def routes_for(bundle, start, end, mode, log):
             log["cache_repair"] = True
         log["cache_hit"] = routes is not None
         if routes is None:
-            routes = adapter.candidates(start, end, mode)
+            if trip_type == "loop":
+                routes = adapter.round_trip_candidates(start, mode, target_distance_m, loop_seed=loop_seed)
+            else:
+                routes = adapter.candidates(start, end, mode)
             validate_routes(routes)
             log["provider"] = "success"
             cache.write(key, routes, expires=int(time.time()) + 3600)
@@ -320,9 +325,41 @@ def compare(q, log):
     include_arrival_plans = q.get("include_arrival_plans", False)
     if type(include_arrival_plans) is not bool:
         raise Problem(400, "arrival_plans", "include_arrival_plans must be a boolean.")
-    start, end = [point(q.get(k), True) for k in ("start", "end")]
+    trip_type = q.get("trip_type", "point_to_point")
+    if trip_type not in ("point_to_point", "loop"):
+        raise Problem(400, "trip_type", "Expected trip_type to be point_to_point or loop.")
+    target_distance_m = None
+    loop_seed = None
+    if trip_type == "loop":
+        start = point(q.get("start"), True)
+        if q.get("end") is not None:
+            end = point(q.get("end"), True)
+            if end != start:
+                raise Problem(422, "trip", "Round-trip runs must start and end at the same place.")
+        else:
+            end = start
+        raw_target = q.get("target_distance_m")
+        if not number(raw_target):
+            raise Problem(400, "target_distance", "Expected target_distance_m as a number in metres.")
+        target_distance_m = float(raw_target)
+        if not (1000.0 <= target_distance_m <= 10000.0):
+            raise Problem(422, "distance", "Target loop distance must be between 1 km and 10 km.")
+        if q.get("loop_seed") is not None:
+            raw_seed = q.get("loop_seed")
+            if type(raw_seed) is not int or not (0 <= raw_seed <= 1_000_000):
+                raise Problem(400, "loop_seed", "Expected loop_seed as an integer from 0 to 1000000.")
+            loop_seed = raw_seed
+        log["trip_type"] = "loop"
+    else:
+        if q.get("target_distance_m") is not None:
+            raise Problem(400, "target_distance", "target_distance_m is only used for loop trips.")
+        if q.get("loop_seed") is not None:
+            raise Problem(400, "loop_seed", "loop_seed is only used for loop trips.")
+        start, end = [point(q.get(k), True) for k in ("start", "end")]
+        if start == end:
+            raise Problem(422, "trip", "Choose distinct points and walk, run or cycle.")
     mode = q.get("mode")
-    if mode not in ("walk", "run", "cycle") or start == end:
+    if mode not in ("walk", "run", "cycle"):
         raise Problem(422, "trip", "Choose distinct points and walk, run or cycle.")
     log["mode"] = mode
     try:
@@ -336,6 +373,8 @@ def compare(q, log):
         raise Problem(400, "time", "Expected start_time_local as HH:MM in IST.")
     if q.get("data_mode", "live") != "live" and start_time != "06:00":
         raise Problem(422, "coverage", "Demo and recorded trips use their saved morning window.")
+    if trip_type == "loop" and q.get("data_mode", "live") == "recorded":
+        raise Problem(422, "fixture", "Recorded replays only cover their saved point-to-point trip.")
     hour, minute = map(int, start_time.split(":"))
     first = datetime(day.year, day.month, day.day, hour, minute, tzinfo=timezone.utc) - timedelta(hours=5, minutes=30)
     bundle = load(q, log)
@@ -349,7 +388,16 @@ def compare(q, log):
         earliest = max(earliest, utc(s["anchor_utc"]))
     if first < earliest or first + timedelta(minutes=210) >= last:
         raise Problem(422, "coverage", "Date outside snapshot coverage.")
-    routes, source = routes_for(bundle, start, end, mode, log)
+    routes, source = routes_for(
+        bundle,
+        start,
+        end,
+        mode,
+        log,
+        trip_type=trip_type,
+        target_distance_m=target_distance_m,
+        loop_seed=loop_seed,
+    )
     validate_routes(routes)
     log["route_count"] = len(routes)
     check_arrival(first, routes, last)
@@ -359,6 +407,15 @@ def compare(q, log):
     public = [{k: r[k] for k in ("route_id", "geometry", "distance_m", "duration_s")} for r in routes]
     result = dict(metadata(bundle), routes=public, route_provenance=source, options=options,
                   assumptions=assumptions_for(s, mode, routes))
+    if trip_type == "loop":
+        from routing.rank import recommend_best_departure
+        result.update(
+            trip_type="loop",
+            target_distance_m=target_distance_m,
+            optimized_departure=recommend_best_departure(public, options),
+        )
+        if loop_seed is not None:
+            result["loop_seed"] = loop_seed
     if include_arrival_plans:
         from routing.rank import arrival_deadline_plans
         result["arrival_plans"] = arrival_deadline_plans(public, options)

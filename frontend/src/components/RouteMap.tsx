@@ -20,7 +20,7 @@ import { loadBasemapStyle, themePaint, type Theme } from "../lib/basemap";
 import { pm25Band } from "../lib/aqi";
 import { formatDateIST, formatPm25, formatTimeIST } from "../lib/format";
 import { boundsOf, haversineM, type BBox } from "../lib/geo";
-import { ROLE_LABEL, formatMinutes, routeRole, type RouteRole } from "../lib/compare";
+import { formatMinutes, routeLabel, routeRole, type RouteRole } from "../lib/compare";
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -59,6 +59,8 @@ interface RouteMapProps {
   stations: Station[];
   start: Endpoint | null;
   end: Endpoint | null;
+  /** True for round-trip loops (single Start & finish marker, loop labels). */
+  isLoop?: boolean;
   picking: Which | null;
   routes: Route[] | null;
   option: DepartureOption | undefined;
@@ -173,15 +175,25 @@ function placeLabels(labels: { el: HTMLElement; marker: Marker; priority: number
     const natural = el.getBoundingClientRect();
     const tooFarRight = natural.right - (bounds.right - LABEL_EDGE_MARGIN);
     const tooFarLeft = bounds.left + LABEL_EDGE_MARGIN - natural.left;
-    const dx = Math.round(tooFarRight > 0 ? -tooFarRight : tooFarLeft > 0 ? tooFarLeft : 0);
+    let dx = Math.round(tooFarRight > 0 ? -tooFarRight : tooFarLeft > 0 ? tooFarLeft : 0);
     if (dx !== 0) marker.setOffset([dx, LABEL_OFFSET_Y]);
     let box = el.getBoundingClientRect();
+    if (box.left < bounds.left + LABEL_EDGE_MARGIN) {
+      dx += Math.ceil(bounds.left + LABEL_EDGE_MARGIN - box.left);
+      marker.setOffset([dx, LABEL_OFFSET_Y]);
+      box = el.getBoundingClientRect();
+    }
     const blocker = shown.find((other) => overlaps(box, other));
     if (blocker) {
       marker.setOffset([dx, LABEL_OFFSET_Y - Math.ceil(box.bottom - blocker.top + 4)]);
       box = el.getBoundingClientRect();
     }
-    if (box.top < bounds.top || shown.some((other) => overlaps(box, other))) {
+    if (
+      box.top < bounds.top ||
+      box.left < bounds.left ||
+      box.right > bounds.right ||
+      shown.some((other) => overlaps(box, other))
+    ) {
       el.style.visibility = "hidden";
     } else {
       shown.push(box);
@@ -250,8 +262,9 @@ function stationPopupContent(station: Station): HTMLElement {
 }
 
 /** A pin with its name and a remove button. The pin can be dragged; the button never starts a drag. */
-function endpointElement(which: Which, onRemove: () => void): HTMLDivElement {
-  const name = which === "start" ? "Start" : "Destination";
+function endpointElement(which: Which, onRemove: () => void, isLoop = false): HTMLDivElement {
+  const name = isLoop ? "Start & finish" : which === "start" ? "Start" : "Destination";
+  const removeLabel = isLoop ? "Remove start and finish" : `Remove ${name.toLowerCase()}`;
   const el = document.createElement("div");
   el.className = `endpoint endpoint-${which}`;
   const pin = document.createElement("span");
@@ -264,8 +277,8 @@ function endpointElement(which: Which, onRemove: () => void): HTMLDivElement {
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "endpoint-remove";
-  remove.setAttribute("aria-label", `Remove ${name.toLowerCase()}`);
-  remove.title = `Remove ${name.toLowerCase()}`;
+  remove.setAttribute("aria-label", removeLabel);
+  remove.title = removeLabel;
   remove.textContent = "×";
   remove.addEventListener("pointerdown", (e) => e.stopPropagation());
   remove.addEventListener("mousedown", (e) => e.stopPropagation());
@@ -278,7 +291,7 @@ function endpointElement(which: Which, onRemove: () => void): HTMLDivElement {
   return el;
 }
 
-function routeLabelElement(route: Route, role: RouteRole, selected: boolean, onSelect: () => void): HTMLButtonElement {
+function routeLabelElement(route: Route, role: RouteRole, selected: boolean, isLoop: boolean, onSelect: () => void): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "route-label";
@@ -286,12 +299,12 @@ function routeLabelElement(route: Route, role: RouteRole, selected: boolean, onS
   if (selected) el.dataset.selected = "true";
   const name = document.createElement("span");
   name.className = "route-label-name";
-  name.textContent = ROLE_LABEL[role];
+  name.textContent = routeLabel(role, isLoop);
   const time = document.createElement("span");
   time.className = "route-label-time";
   time.textContent = formatMinutes(route.duration_s);
   el.append(name, time);
-  el.setAttribute("aria-label", `${ROLE_LABEL[role]} route, ${formatMinutes(route.duration_s)}`);
+  el.setAttribute("aria-label", `${routeLabel(role, isLoop)} ${isLoop ? "loop" : "route"}, ${formatMinutes(route.duration_s)}`);
   el.setAttribute("aria-pressed", String(selected));
   el.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -305,7 +318,7 @@ function routeLabelElement(route: Route, role: RouteRole, selected: boolean, onS
 // ---------------------------------------------------------------------------
 
 export default function RouteMap(props: RouteMapProps) {
-  const { bbox, pilotName, stations, start, end, picking, routes, option, selectedRouteId } = props;
+  const { bbox, pilotName, stations, start, end, isLoop = false, picking, routes, option, selectedRouteId } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const [ready, setReady] = useState(false);
@@ -477,7 +490,7 @@ export default function RouteMap(props: RouteMapProps) {
     const markers: Marker[] = [];
     const add = (which: Which, endpoint: Endpoint | null) => {
       if (!endpoint) return;
-      const element = endpointElement(which, () => latest.current.onEndpointRemove(which));
+      const element = endpointElement(which, () => latest.current.onEndpointRemove(which), isLoop && which === "start");
       const marker = new Marker({ element, anchor: "left", offset: [-9, 0], draggable: true })
         .setLngLat(endpoint.coord)
         .addTo(map);
@@ -488,7 +501,7 @@ export default function RouteMap(props: RouteMapProps) {
       markers.push(marker);
     };
     add("start", start);
-    add("end", end);
+    if (!isLoop) add("end", end);
 
     // A label that would run off the right edge moves to the pin's left side.
     const flipLabels = () => {
@@ -509,7 +522,7 @@ export default function RouteMap(props: RouteMapProps) {
       map.off("resize", flipLabels);
       markers.forEach((m) => m.remove());
     };
-  }, [ready, start, end]);
+  }, [ready, start, end, isLoop]);
 
   // Route lines follow the slot (roles can change) and the selection.
   useEffect(() => {
@@ -528,7 +541,7 @@ export default function RouteMap(props: RouteMapProps) {
       const role = routeRole(route.route_id, option);
       const selected = route.route_id === selectedRouteId;
       const others = routes.filter((r) => r.route_id !== route.route_id);
-      const el = routeLabelElement(route, role, selected, () => latest.current.onRouteSelect(route.route_id));
+      const el = routeLabelElement(route, role, selected, isLoop, () => latest.current.onRouteSelect(route.route_id));
       const marker = new Marker({ element: el, anchor: "bottom", offset: [0, LABEL_OFFSET_Y] })
         .setLngLat(labelAnchor(route, others))
         .addTo(map);
@@ -536,12 +549,16 @@ export default function RouteMap(props: RouteMapProps) {
     });
     const declutter = () => placeLabels(labelled, map.getContainer());
     declutter();
+    const raf = requestAnimationFrame(declutter);
     map.on("moveend", declutter);
+    map.on("resize", declutter);
     return () => {
+      cancelAnimationFrame(raf);
       map.off("moveend", declutter);
+      map.off("resize", declutter);
       labelled.forEach(({ marker }) => marker.remove());
     };
-  }, [ready, routes, option, selectedRouteId]);
+  }, [ready, routes, option, selectedRouteId, isLoop]);
 
   // Frame a new set of routes once.
   useEffect(() => {
@@ -564,7 +581,7 @@ export default function RouteMap(props: RouteMapProps) {
   }, [ready, routes]);
 
   // Clearing the trip returns to the whole pilot zone, ready for new points.
-  const tripEmpty = !start && !end;
+  const tripEmpty = isLoop ? !start : !start && !end;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !tripEmpty) return;
@@ -593,14 +610,14 @@ export default function RouteMap(props: RouteMapProps) {
       {picking && (
         <div className="pick-banner" role="status">
           <span>
-            Click the map to set the <strong>{picking === "start" ? "start point" : "destination"}</strong>
+            Click the map to set the <strong>{isLoop ? "start & finish point" : picking === "start" ? "start point" : "destination"}</strong>
           </span>
           <button type="button" className="pick-banner-cancel" onClick={props.onCancelPicking}>
             Cancel
           </button>
         </div>
       )}
-      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} indoor={props.indoor.length > 0} indoorPath={props.indoorPaths.length > 0} />
+      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} isLoop={isLoop} indoor={props.indoor.length > 0} indoorPath={props.indoorPaths.length > 0} />
     </div>
   );
 }
@@ -734,14 +751,14 @@ const LEGEND_ROUTES: RouteRole[] = ["both", "fastest", "lower", "alternative"];
  * Explains every mark on the map in words, so colour and shape are never the
  * only cue. Route entries appear only for roles actually drawn right now.
  */
-function MapLegend({ roles, indoor, indoorPath }: { roles: Set<RouteRole>; indoor: boolean; indoorPath: boolean }) {
+function MapLegend({ roles, isLoop, indoor, indoorPath }: { roles: Set<RouteRole>; isLoop: boolean; indoor: boolean; indoorPath: boolean }) {
   return (
     <section className="map-legend" aria-label="Map legend">
       <ul>
         {LEGEND_ROUTES.filter((role) => roles.has(role)).map((role) => (
           <li key={role}>
             <span className="legend-swatch legend-line" data-role={role} aria-hidden="true" />
-            {ROLE_LABEL[role]}
+            {routeLabel(role, isLoop)}
           </li>
         ))}
         <li>

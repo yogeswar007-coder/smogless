@@ -238,3 +238,98 @@ def arrival_deadline_plans(routes: Sequence[dict[str, Any]],
     final_arrival = last + timedelta(seconds=max(durations.values()))
     count = math.ceil((final_arrival - first) / step)
     return [recommend_by_arrival_deadline(routes, options, first + i * step) for i in range(1 + count)]
+
+
+def recommend_best_departure(
+    routes: Sequence[dict[str, Any]],
+    options: Sequence[dict[str, Any]],
+    *,
+    similar_threshold_pct: float = 2.0,
+) -> dict[str, Any]:
+    """Select the globally lowest-estimated-dose (route, departure) pair across all options.
+
+    Used for Mystery Run and loop departure optimization. Missing/unavailable doses are
+    never treated as zero.
+
+    Tie-breaks:
+    - recommended: (dose_ug, duration_s, departure_timestamp, route_id)
+    - earliest_best: lowest valid dose in the earliest departure slot
+    """
+    if not _is_valid_nonnegative(similar_threshold_pct):
+        raise ValueError("similar_threshold_pct must be a non-negative finite number.")
+    durations = _index_routes(routes)
+    route_distances = {
+        r["route_id"]: float(r["distance_m"])
+        for r in routes
+        if _is_valid_nonnegative(r.get("distance_m"))
+    }
+
+    scored: list[tuple[dict[str, Any], float]] = []
+    for option in options:
+        if not isinstance(option, dict):
+            raise ValueError("Each option entry must be a dict.")
+        departure_dt = _parse_aware_utc(option.get("departure_utc"), "departure_utc")
+        departure_ts = departure_dt.timestamp()
+        scores = option.get("scores", [])
+        valid_doses = _index_valid_doses(durations, scores)
+        means = {
+            s["route_id"]: float(s["mean_pm25_ug_m3"])
+            for s in scores
+            if isinstance(s, dict) and s.get("route_id") in valid_doses and _is_valid_nonnegative(s.get("mean_pm25_ug_m3"))
+        }
+        for route_id, duration_s in durations.items():
+            if route_id not in valid_doses:
+                continue
+            arrival_dt = departure_dt + timedelta(seconds=duration_s)
+            entry = {
+                "route_id": route_id,
+                "departure_utc": _format_utc(departure_dt),
+                "arrival_utc": _format_utc(arrival_dt),
+                "distance_m": route_distances.get(route_id),
+                "duration_s": duration_s,
+                "dose_ug": valid_doses[route_id],
+                "mean_pm25_ug_m3": means.get(route_id),
+            }
+            scored.append((entry, departure_ts))
+
+    if not scored:
+        return {
+            "recommended": None,
+            "earliest_best": None,
+            "reduction_vs_earliest_pct": None,
+            "similar_to_earliest": False,
+            "reason": "no_scores",
+        }
+
+    recommended, _ = min(
+        scored,
+        key=lambda item: (item[0]["dose_ug"], item[0]["duration_s"], item[1], item[0]["route_id"]),
+    )
+
+    earliest_ts = min(
+        _parse_aware_utc(opt["departure_utc"], "departure_utc").timestamp()
+        for opt in options
+        if isinstance(opt, dict) and opt.get("departure_utc")
+    )
+    earliest_scored = [item for item in scored if item[1] == earliest_ts]
+    earliest_best = (
+        min(earliest_scored, key=lambda item: (item[0]["dose_ug"], item[0]["duration_s"], item[0]["route_id"]))[0]
+        if earliest_scored
+        else None
+    )
+
+    reduction_pct: float | None = None
+    similar = False
+    if earliest_best is not None and earliest_best["dose_ug"] > 0:
+        raw_reduction = 100.0 * (earliest_best["dose_ug"] - recommended["dose_ug"]) / earliest_best["dose_ug"]
+        reduction_pct = round(raw_reduction, 2)
+        if similar_threshold_pct > 0 and abs(raw_reduction) < similar_threshold_pct:
+            similar = True
+
+    return {
+        "recommended": recommended,
+        "earliest_best": earliest_best,
+        "reduction_vs_earliest_pct": reduction_pct,
+        "similar_to_earliest": similar,
+        "reason": None,
+    }

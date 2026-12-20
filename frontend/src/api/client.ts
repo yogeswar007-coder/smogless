@@ -368,6 +368,35 @@ async function compareFromFixture(req: CompareRequest, signal?: AbortSignal): Pr
   if (req.mode === "cycle") {
     throw new ApiError("unsupported", "Cycling routes are not available yet. Choose walk or run.");
   }
+  if (req.trip_type === "loop") {
+    if (req.mode !== "run") {
+      throw new ApiError(
+        "unsupported",
+        "The demo loops cover run mode from India Gate. Walk and cycle loops need the live BreathRoute service.",
+      );
+    }
+    const indiaGate = LANDMARKS.find((l) => l.id === "india-gate");
+    const matchesStart = !!indiaGate && haversineM(req.start, indiaGate.coord) <= FIXTURE_MATCH_M;
+    const loader =
+      req.target_distance_m === 3000
+        ? () => import("../fixtures/synthetic-compare-loop-3km-run.json")
+        : req.target_distance_m === 5000
+          ? () => import("../fixtures/synthetic-compare-loop-5km-run.json")
+          : null;
+    if (!matchesStart || !loader) {
+      throw new ApiError(
+        "unsupported",
+        "The demo loops cover 3 km and 5 km runs starting at India Gate. Other places and distances need the live BreathRoute service.",
+      );
+    }
+    const data = structuredClone((await loader()).default) as unknown as CompareResponse;
+    if (typeof req.loop_seed === "number") data.loop_seed = req.loop_seed;
+    assertCompare(data);
+    return data;
+  }
+  if (!req.end) {
+    throw new ApiError("bad_request", "Choose a destination to compare routes.");
+  }
   const trip = fixtureTripFor(req.start, req.end);
   if (!trip) {
     throw new ApiError(

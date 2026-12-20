@@ -6,9 +6,13 @@ import {
   coverageNote,
   departureNote,
   formatMinutes,
+  formatTargetKm,
   headline,
+  optimizedSlotIndex,
+  pickNextLoopSeed,
   recommendedRouteId,
   reductionPct,
+  routeLabel,
   routeRole,
   runPaceNote,
   subline,
@@ -261,5 +265,61 @@ describe("cleanestMeanAt", () => {
     expect(cleanestMeanAt(data, 0)).toBe(187);
     expect(cleanestMeanAt(data, 1)).toBeNull();
     expect(cleanestMeanAt(data, 5)).toBeNull();
+  });
+});
+
+describe("loop wording helpers", () => {
+  it("uses loop-specific labels, headlines, and target km formatting", () => {
+    expect(formatTargetKm(5000)).toBe("5 km");
+    expect(formatTargetKm(2500)).toBe("2.5 km");
+    expect(routeLabel("fastest", true)).toBe("Shortest");
+    expect(routeLabel("both", true)).toBe("Shortest, least pollution");
+    expect(routeLabel("alternative", true)).toBe("Another loop");
+    expect(vsFastest(score("b", 170), score("a", 200), true, true)?.text).toBe("Breathe 15% less than on the shortest");
+
+    const same = summarizeSlot(payload([route("a", 2400), route("b", 2600)], [option(T0, [score("a", 300), score("b", 350)], "a", "a")]), 0);
+    expect(headline(same, true)).toBe("Take the shortest loop");
+    const diff = summarizeSlot(payload([route("a", 2400), route("b", 2640)], [option(T0, [score("a", 300), score("b", 250)], "a", "b")]), 0);
+    expect(headline(diff, true)).toBe("Take the less polluted loop");
+    expect(subline(diff, true)).toBe("Breathe 17% less pollution, 4 min longer.");
+    const single = summarizeSlot(payload([route("a", 2400)], [option(T0, [score("a", 300)], "a", "a")]), 0);
+    expect(headline(single, true)).toBe("One loop found");
+  });
+
+  it("picks distinct mystery loop seeds and resolves the globally optimal departure slot", () => {
+    const s1 = pickNextLoopSeed(12345);
+    expect(s1).toBeGreaterThanOrEqual(1);
+    expect(s1).toBeLessThanOrEqual(999_999);
+    expect(s1).not.toBe(12345);
+
+    const data = payload(
+      [route("a", 1800), route("b", 1900)],
+      [
+        option(T0, [score("a", 250), score("b", 260)], "a", "a"),
+        option(T1, [score("a", null), score("b", 180)], "a", "b"),
+        option(T2, [score("a", 210), score("b", 200)], "a", "b"),
+      ],
+    );
+    expect(optimizedSlotIndex(data)).toEqual({ slot: 1, routeId: "b" });
+    expect(
+      optimizedSlotIndex({
+        ...data,
+        optimized_departure: {
+          recommended: {
+            route_id: "a",
+            departure_utc: T2,
+            arrival_utc: T2,
+            distance_m: 3100,
+            duration_s: 1800,
+            dose_ug: 210,
+            mean_pm25_ug_m3: 140,
+          },
+          earliest_best: null,
+          reduction_vs_earliest_pct: null,
+          similar_to_earliest: false,
+          reason: null,
+        },
+      }),
+    ).toEqual({ slot: 2, routeId: "a" });
   });
 });
