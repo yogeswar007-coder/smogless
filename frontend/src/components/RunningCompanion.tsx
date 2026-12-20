@@ -84,7 +84,15 @@ export default function RunningCompanion(props: Props) {
   const show = () => { setOpen(true); dialog.current?.showModal(); };
 
   return <>
-    <button className="companion-launch button" type="button" onClick={show}><span className="companion-launch-icon"><CompanionIcon name="run" /></span><span>Running companion</span><CompanionIcon name="arrow" /></button>
+    <button className="side-tool-card companion-launch" type="button" onClick={show}>
+      <span className="side-tool-icon side-tool-icon-accent" aria-hidden="true">
+        <CompanionIcon name="run" />
+      </span>
+      <span className="side-tool-copy">
+        <span className="side-tool-title">Running companion</span>
+        <span className="side-tool-sub">Route Q&amp;A, voice report &amp; mystery loops</span>
+      </span>
+    </button>
     <dialog className="companion-drawer" ref={dialog} aria-labelledby="companion-title" onClose={() => { setOpen(false); setVoiceOpen(false); }}
       onClick={(event) => { if (event.currentTarget === event.target) dialog.current?.close(); }}>
       {open && <div className="companion-body">

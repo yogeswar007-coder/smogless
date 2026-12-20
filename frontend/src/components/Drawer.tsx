@@ -10,8 +10,8 @@
 import "./Drawer.css";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
-/** What can be open in the side drawer: today's air from the header, the rest from an answer. */
-export type DrawerId = "today" | "arrive" | "indoor" | "details";
+/** What can be open in the side drawer: today's air or calendar from the shell, the rest from an answer. */
+export type DrawerId = "today" | "calendar" | "arrive" | "indoor" | "details";
 
 interface DrawerProps {
   title: string;

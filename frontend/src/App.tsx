@@ -71,6 +71,9 @@ function TodayButton({ context, open, onOpen }: { context: ContextState; open: b
           {badgeText(data_mode, anchor_utc)}
         </span>
       </span>
+      <svg className="today-chevron" viewBox="0 0 12 8" width="10" height="7" aria-hidden="true">
+        <path d="M1.5 1.5L6 6l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
   );
 }
@@ -644,7 +647,7 @@ export default function App() {
   // A new answer (or none) closes whatever was open about the old one; today's air stays.
 
   useEffect(() => {
-    setDrawer((open) => (open === "today" ? open : null));
+    setDrawer((open) => (open === "today" || open === "calendar" ? open : null));
   }, [state.compare.status, results]);
 
   const answering = !!context && state.compare.status !== "idle";
@@ -757,9 +760,10 @@ export default function App() {
           />
         )}
         {answering && comparison}
-        {/* The running companion: one more row at the foot of the column; it opens to the side. */}
+        {/* Discoverable tools: Running companion & December smog calendar, always one click away. */}
         {context && (
-          <div className="side-companion">
+          <section className="side-tools" aria-label="Explore air and running tools">
+            <h3 className="side-tools-heading">Explore</h3>
             <RunningCompanion
               context={context}
               data={results}
@@ -777,7 +781,25 @@ export default function App() {
                 dispatch({ type: "route_selected", routeId });
               }}
             />
-          </div>
+            <button
+              type="button"
+              className="side-tool-card"
+              aria-haspopup="dialog"
+              aria-expanded={drawer === "calendar"}
+              onClick={() => setDrawer(drawer === "calendar" ? null : "calendar")}
+            >
+              <span className="side-tool-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18">
+                  <rect x="3" y="4.5" width="14" height="12.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                  <path d="M3 8.5h14M7 2.5v3M13 2.5v3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </span>
+              <span className="side-tool-copy">
+                <span className="side-tool-title">December smog calendar</span>
+                <span className="side-tool-sub">Measured morning PM2.5 by day &amp; live stations</span>
+              </span>
+            </button>
+          </section>
         )}
       </aside>
 
@@ -789,6 +811,13 @@ export default function App() {
           <WinterScene />
           <AirFooter context={context} results={results} />
           <SmogCalendar />
+        </Drawer>
+      )}
+
+      {context && drawer === "calendar" && (
+        <Drawer title="December smog calendar" onClose={() => setDrawer(null)}>
+          <SmogCalendar />
+          <AirFooter context={context} results={results} />
         </Drawer>
       )}
 
