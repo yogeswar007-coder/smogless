@@ -152,7 +152,7 @@ export default function AirBriefing({ dataMode, replayId }: Props) {
         {report && (
           <>
             <p className="briefing-text" lang={lang} aria-live="polite">
-              {report.text}
+              {report.text.replace(/BreathRoute/gi, "Smogless").replace(/ब्रेथरूट/g, "स्मॉगलेस")}
             </p>
             <p className="briefing-credit">
               {report.voice ? `Read by ${report.voice}. ` : "Audio isn't available right now, so here are the words. "}
