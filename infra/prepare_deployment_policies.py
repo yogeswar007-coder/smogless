@@ -45,6 +45,10 @@ def policies(account: str, region: str) -> dict[str, dict]:
         allow(["geo-places:SearchText"], geo_places),
         allow(["geo-places:ReverseGeocode"], geo_places),
         allow(["geo-places:SearchNearby"], geo_places),
+        # Spoken air report (GET /v1/briefing). Polly speech has no resource to scope to.
+        allow(["polly:SynthesizeSpeech"], "*"),
+        # Lambda Tracing: Active. X-Ray trace uploads have no resource to scope to.
+        allow(["xray:PutTraceSegments", "xray:PutTelemetryRecords"], "*"),
     ]
     # The deployer is responsible for provisioning. Generated runtime roles are
     # restricted by the boundary above and each role's policy in template.yaml.
@@ -98,7 +102,14 @@ def policies(account: str, region: str) -> dict[str, dict]:
                "iam:TagRole", "iam:UntagRole", "iam:DeleteRolePolicy", "iam:DeleteRole"], roles),
         allow(["iam:AttachRolePolicy", "iam:DetachRolePolicy"], roles,
               StringEquals={"iam:PermissionsBoundary": boundary,
-                            "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"}),
+                            "iam:PolicyARN": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+                                              "arn:aws:iam::aws:policy/AWSXrayWriteOnlyAccess"]}),
+        # Monitoring in template.yaml: the health dashboard, the 5xx alarm and the optional budget.
+        allow(["cloudwatch:PutDashboard", "cloudwatch:GetDashboard", "cloudwatch:DeleteDashboards"],
+              f"arn:aws:cloudwatch::{account}:dashboard/{STACK}-health"),
+        allow(["cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms", "cloudwatch:DeleteAlarms",
+               "cloudwatch:TagResource"], service_arn.format(service="cloudwatch") + f":alarm:{STACK}-*"),
+        allow(["budgets:ModifyBudget", "budgets:ViewBudget"], f"arn:aws:budgets::{account}:budget/{STACK}-monthly"),
         allow(["iam:PassRole"], roles,
               StringEquals={"iam:PassedToService": ["lambda.amazonaws.com", "scheduler.amazonaws.com"]}),
         allow(["iam:CreateServiceLinkedRole"], api_service_role,

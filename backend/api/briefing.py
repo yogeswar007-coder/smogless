@@ -179,8 +179,9 @@ _AUDIO: dict[tuple[str, str], str] = {}
 _AUDIO_SIZE = 8
 
 
-def speak(words: str, lang: str) -> str | None:
-    """MP3 from Amazon Polly as base64, or None when audio is off or Polly fails (the text still works)."""
+def speak(words: str, lang: str, log: dict[str, Any] | None = None) -> str | None:
+    """MP3 from Amazon Polly as base64, or None when audio is off or Polly fails (the text still works).
+    Why it failed goes in the request log, never to the caller."""
     if os.getenv("BRIEFING_AUDIO", "false").lower() != "true":
         return None
     key = (lang, words)
@@ -193,7 +194,11 @@ def speak(words: str, lang: str) -> str | None:
             Text=words, OutputFormat="mp3", SampleRate="22050", LanguageCode=LANGUAGES[lang],
             VoiceId=os.getenv("POLLY_VOICE", "Kajal"), Engine=os.getenv("POLLY_ENGINE", "neural"))
         audio = base64.b64encode(response["AudioStream"].read()).decode("ascii")
-    except Exception:
+    except Exception as exc:
+        if log is not None:
+            aws_error = getattr(exc, "response", None)  # boto3 errors carry the AWS error code here
+            code = aws_error.get("Error", {}).get("Code") if isinstance(aws_error, dict) else None
+            log["briefing_audio_error"] = code or type(exc).__name__
         return None
     if len(_AUDIO) >= _AUDIO_SIZE:
         _AUDIO.pop(next(iter(_AUDIO)))
@@ -207,7 +212,7 @@ def briefing(snapshot: dict[str, Any], query: dict[str, Any], log: dict[str, Any
         raise Problem(400, "lang", "lang must be en or hi.")
     f = facts(snapshot)
     words = text(f, lang, snapshot["data_mode"])
-    audio = speak(words, lang)
+    audio = speak(words, lang, log)
     log["briefing_audio"] = audio is not None
     return dict(language=lang, text=words, audio_mp3_base64=audio,
                 voice=f"Amazon Polly ({os.getenv('POLLY_VOICE', 'Kajal')})" if audio else None,
