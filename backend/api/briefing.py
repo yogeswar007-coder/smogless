@@ -128,7 +128,7 @@ def text(f: dict[str, Any], lang: str, data_mode: str) -> str:
             parts.append("यह डेमो के नमूना आँकड़ों पर बनी रिपोर्ट है, असली माप नहीं।")
         elif data_mode == "recorded":
             parts.append("यह पहले दर्ज की गई एक सुबह का रीप्ले है।")
-        parts.append(f"ब्रेथरूट की हवा की रिपोर्ट, मध्य दिल्ली के लिए। {_clock_hi(observed, True)}, {n} निगरानी स्टेशनों पर "
+        parts.append(f"स्मॉगलेस की हवा की रिपोर्ट, मध्य दिल्ली के लिए। {_clock_hi(observed, True)}, {n} निगरानी स्टेशनों पर "
                      f"पीएम 2.5 का औसत {pm} माइक्रोग्राम प्रति घन मीटर था। यह '{BAND_WORDS['hi'][f['band_now']]}' श्रेणी है।")
         if times_who >= 2:
             parts.append(f"यह विश्व स्वास्थ्य संगठन की दैनिक सीमा का लगभग {times_who} गुना है।")
@@ -152,7 +152,7 @@ def text(f: dict[str, Any], lang: str, data_mode: str) -> str:
         parts.append("This is a sample report on made-up demo data, not a real reading.")
     elif data_mode == "recorded":
         parts.append("This is a replay of a recorded morning.")
-    parts.append(f"BreathRoute air report for central Delhi. At {_clock_en(observed)}, the average of {n} monitoring "
+    parts.append(f"Smogless air report for central Delhi. At {_clock_en(observed)}, the average of {n} monitoring "
                  f"stations was {pm} micrograms of PM2.5 per cubic metre. That is {BAND_WORDS['en'][f['band_now']]}.")
     if times_who >= 2:
         parts.append(f"It is about {times_who} times the World Health Organization's daily guideline.")

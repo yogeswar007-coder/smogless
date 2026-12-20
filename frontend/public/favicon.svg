@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#1B2430"/><path d="M7 23c4-1 5-6 9-7s5-6 9-8" fill="none" stroke="#00826F" stroke-width="3" stroke-linecap="round"/><circle cx="7" cy="23" r="2.5" fill="#F7F8F9"/><circle cx="25" cy="8" r="2.5" fill="#F7F8F9"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#121e31"/>
+  <ellipse cx="16" cy="28.5" rx="9.5" ry="6.5" fill="#f6f8fa"/>
+  <path d="M9.5 22.8Q16 25.4 22.5 22.8L22.8 25.3Q16 27.6 9.2 25.3Z" fill="#d8443b"/>
+  <circle cx="16" cy="15.5" r="7.5" fill="#ffffff"/>
+  <path d="M10.2 10.4Q10.5 4.5 16 4.5Q21.5 4.5 21.8 10.4Z" fill="#d8443b"/>
+  <rect x="9" y="9.2" width="14" height="2.8" rx="1.4" fill="#ffffff"/>
+  <circle cx="16" cy="4.2" r="2.1" fill="#ffffff"/>
+  <circle cx="13.5" cy="13.6" r="1.15" fill="#16202c"/>
+  <circle cx="18.5" cy="13.6" r="1.15" fill="#16202c"/>
+  <path d="M9.4 16.4L11.4 16.4M20.6 16.4L22.6 16.4" stroke="#006a5b" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M11 15.6Q16 14.5 21 15.6L20.3 20.1Q16 22 11.7 20.1Z" fill="#3ccfae" stroke="#006a5b" stroke-width="0.9" stroke-linejoin="round"/>
+  <path d="M12.7 17.8H19.3" stroke="#006a5b" stroke-width="0.85" stroke-linecap="round" opacity="0.65"/>
+</svg>

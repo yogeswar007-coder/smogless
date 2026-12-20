@@ -103,7 +103,7 @@ class BriefingTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 200)
         body = json.loads(response["body"])
         self.assertEqual(body["language"], "hi")
-        self.assertIn("ब्रेथरूट", body["text"])
+        self.assertIn("स्मॉगलेस", body["text"])
 
 
 if __name__ == "__main__":

@@ -117,7 +117,7 @@ const RECOVERY: Record<ApiErrorKind, { title: string; action: "retry" | "demo" |
   upstream: { title: "A data provider didn't respond.", action: "retry", hint: "Try again in a moment." },
   no_snapshot: { title: "There's no air data to use right now.", action: "retry", hint: "Try again in a few minutes." },
   network: {
-    title: "BreathRoute couldn't be reached.",
+    title: "Smogless couldn't be reached.",
     action: "retry",
     hint: "Check your internet connection, then try again.",
   },
@@ -166,7 +166,7 @@ function TripActions(props: {
     const url = window.location.href;
     if (navigator.share) {
       try {
-        await navigator.share({ title: "BreathRoute", text: shareText, url });
+        await navigator.share({ title: "Smogless", text: shareText, url });
       } catch {
         // Closing the share sheet is not an error worth showing.
       }

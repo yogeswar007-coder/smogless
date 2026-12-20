@@ -144,26 +144,13 @@ select:hover {
   letter-spacing: -0.01em;
 }
 
-/* Breath on a cold morning: three strokes of vapour. */
+/* Masked snowman emblem beside the Smogless wordmark. */
 .wordmark-mark {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  flex: none;
   align-self: center;
-  fill: none;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
-.wordmark-mark .breath-1 {
-  stroke: #fff;
-}
-
-.wordmark-mark .breath-2 {
-  stroke: #5fd1bb;
-}
-
-.wordmark-mark .breath-3 {
-  stroke: #7d8ba0;
+  border-radius: 6px;
 }
 
 .wordmark p {

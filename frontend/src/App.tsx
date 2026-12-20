@@ -673,12 +673,26 @@ export default function App() {
       <header className="app-header">
         <div className="wordmark">
           <h1>
-            <svg className="wordmark-mark" viewBox="0 0 24 24" aria-hidden="true">
-              <path className="breath-1" d="M3 8h9.5a2.5 2.5 0 1 0-2.5-2.5" />
-              <path className="breath-2" d="M3 13h14.5a2.5 2.5 0 1 1-2.5 2.5" />
-              <path className="breath-3" d="M3 18h6" />
+            <svg className="wordmark-mark" viewBox="0 0 32 32" aria-hidden="true">
+              <ellipse cx="16" cy="28.5" rx="9.5" ry="6.5" fill="#f6f8fa" />
+              <path d="M9.5 22.8Q16 25.4 22.5 22.8L22.8 25.3Q16 27.6 9.2 25.3Z" fill="#d8443b" />
+              <circle cx="16" cy="15.5" r="7.5" fill="#ffffff" />
+              <path d="M10.2 10.4Q10.5 4.5 16 4.5Q21.5 4.5 21.8 10.4Z" fill="#d8443b" />
+              <rect x="9" y="9.2" width="14" height="2.8" rx="1.4" fill="#ffffff" />
+              <circle cx="16" cy="4.2" r="2.1" fill="#ffffff" />
+              <circle cx="13.5" cy="13.6" r="1.15" fill="#16202c" />
+              <circle cx="18.5" cy="13.6" r="1.15" fill="#16202c" />
+              <path d="M9.4 16.4L11.4 16.4M20.6 16.4L22.6 16.4" stroke="#006a5b" strokeWidth="1.2" strokeLinecap="round" />
+              <path
+                d="M11 15.6Q16 14.5 21 15.6L20.3 20.1Q16 22 11.7 20.1Z"
+                fill="#3ccfae"
+                stroke="#006a5b"
+                strokeWidth="0.9"
+                strokeLinejoin="round"
+              />
+              <path d="M12.7 17.8H19.3" stroke="#006a5b" strokeWidth="0.85" strokeLinecap="round" opacity="0.65" />
             </svg>
-            BreathRoute
+            Smogless
           </h1>
           <p>Breathe less smog on your morning walk, run or ride.</p>
         </div>

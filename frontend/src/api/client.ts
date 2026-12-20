@@ -66,8 +66,8 @@ const STATUS_KIND: Record<number, ApiErrorKind> = {
 
 /** Used only when the server gives no message of its own. */
 const FALLBACK_MESSAGE: Record<number, string> = {
-  404: "The BreathRoute API was not found at the configured address.",
-  500: "The BreathRoute server had an internal error.",
+  404: "The Smogless API was not found at the configured address.",
+  500: "The Smogless server had an internal error.",
 };
 
 /** fetch + timeout + typed errors. `signal` lets the caller cancel stale requests. */
@@ -85,7 +85,7 @@ async function request<T>(path: string, init: RequestInit, signal?: AbortSignal)
   } catch (err) {
     if (signal?.aborted) throw err; // caller cancelled: not an error to show
     if (timeout.aborted) throw new ApiError("timeout", "The server took too long to respond.");
-    throw new ApiError("network", "Could not reach the BreathRoute server.");
+    throw new ApiError("network", "Could not reach the Smogless server.");
   }
 
   const body: unknown = await response.json().catch(() => null);
@@ -333,7 +333,7 @@ const VARIANTS: Record<string, FixtureLoader> = {
 const SIMULATED_ERRORS: Record<string, ApiError> = {
   "error-503": new ApiError("no_snapshot", "No usable air-quality snapshot is available for this date.", "fixture-503"),
   "error-429": new ApiError("rate_limited", "The routing provider's quota was reached. Try again in a minute.", "fixture-429"),
-  "error-network": new ApiError("network", "Could not reach the BreathRoute server."),
+  "error-network": new ApiError("network", "Could not reach the Smogless server."),
 };
 
 /** The ?fixture= value, if any. Only read in fixture mode. */
@@ -388,7 +388,7 @@ async function compareFromFixture(req: CompareRequest, signal?: AbortSignal): Pr
     if (req.mode !== "run") {
       throw new ApiError(
         "unsupported",
-        "The demo loops cover run mode from India Gate. Walk and cycle loops need the live BreathRoute service.",
+        "The demo loops cover run mode from India Gate. Walk and cycle loops need the live Smogless service.",
       );
     }
     const indiaGate = LANDMARKS.find((l) => l.id === "india-gate");
@@ -402,7 +402,7 @@ async function compareFromFixture(req: CompareRequest, signal?: AbortSignal): Pr
     if (!matchesStart || !loader) {
       throw new ApiError(
         "unsupported",
-        "The demo loops cover 3 km and 5 km runs starting at India Gate. Other places and distances need the live BreathRoute service.",
+        "The demo loops cover 3 km and 5 km runs starting at India Gate. Other places and distances need the live Smogless service.",
       );
     }
     const data = structuredClone((await loader()).default) as unknown as CompareResponse;
@@ -417,7 +417,7 @@ async function compareFromFixture(req: CompareRequest, signal?: AbortSignal): Pr
   if (!trip) {
     throw new ApiError(
       "unsupported",
-      "The demo covers two trips: India Gate to Lodhi Garden, and Khan Market to Safdarjung's Tomb. Other points need the live BreathRoute service.",
+      "The demo covers two trips: India Gate to Lodhi Garden, and Khan Market to Safdarjung's Tomb. Other points need the live Smogless service.",
     );
   }
   // Edge-case variants exist for the main demo trip, in run mode.
