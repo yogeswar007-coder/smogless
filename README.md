@@ -1,8 +1,8 @@
 # Smogless
 
-**Know when and where to run in Delhi's winter smog, so you breathe in less of it.**
+**Your miles, with fewer micrograms.**
 
-Smogless compares real walking, running and cycling routes in central Delhi. For each route it estimates how much PM2.5 you would inhale at eight departure times between 06:00 and 09:30 IST. It then recommends the route and departure with the lowest estimated dose that still gets you there on time.
+You enter a start and a destination. Smogless compares real walking, running and cycling routes by how much PM2.5 you would breathe in, alongside distance and time. It also checks whether leaving earlier or later would lower your exposure and still get you there before your deadline.
 
 **[Open the live app](https://smogless.amplify.app/?data=live&start=lodhi-garden&end=india-gate&mode=run)** · [Offline demo with sample data](https://smogless.amplify.app/?data=synthetic&bundled=1&start=india-gate&end=lodhi-garden&mode=run) · [Live API](https://lyosxc9jrb.execute-api.ap-south-1.amazonaws.com/v1/context?data_mode=live) · [Demo and evaluation guide](docs/DEMO.md)
 
@@ -14,13 +14,24 @@ Built in 48 hours for **Winter Hacks** (WeMakeDevs × AWS), 18–20 December 202
 
 ## The problem
 
-Arjun runs at 6 AM in Delhi. In December, the city's morning PM2.5 is often many times the WHO guideline. An AQI app tells him the air is bad. It can't tell him:
+Navigation apps pick routes by distance, speed and traffic, and ignore the air you breathe on the way. Air quality apps show one AQI number for the city or the nearest station and leave the rest to you. Neither tells you:
 
-- whether leaving at 06:00 or 07:30 makes a difference,
-- whether the quieter route through Lodhi Garden is any better than the main road,
-- how much smog he actually breathes on a 5 km run compared with a 2 km walk.
+- whether moving your 6 AM run by half an hour helps,
+- how much more PM2.5 you take in running hard than walking slowly,
+- which streets would lower your exposure and still get you there on time.
 
-Your dose depends on three things: the air along each part of the route, the time you are on each part, and how hard you are breathing. Smogless works this out for every route and departure, then shows the trade-offs.
+Smogless answers those questions.
+
+Delhi makes this hard. Pollution changes quickly between neighbourhoods and hours, and the monitoring stations are spread unevenly, with frequent gaps in their data. Smogless combines these scattered readings with hourly forecasts to estimate exposure for each route. Where the data is thin, it says so.
+
+## Who it's for
+
+Anyone in Delhi who goes outside. The current pilot covers central Delhi.
+
+- **Runners** can find a cleaner route or a fresh 3 km or 5 km loop.
+- **Commuters and cyclists** can trade a little travel time for cleaner air when it's worth it.
+- **Parents** can plan walks to and from school.
+- **Anyone** can use it to decide whether to go out or train indoors today.
 
 ## What we found
 
@@ -98,7 +109,7 @@ We measured the model's error and report it, including where it does badly.
 
 | Test | Result |
 |---|---|
-| **Spatial, leave one station out** (17–18 Dec): hide a station, predict it from the rest, compare | 244 station-hours, 8 held-out stations. MAE **34.37**, RMSE **45.86** µg/m³. |
+| **Spatial, leave one station out** (17–18 Dec): hide a station, predict it from the rest, compare | 244 station-hours, 8 held-out stations. MAE **34.37**, RMSE **45.86** µg/m³. That is **20.5% lower MAE** than a plain average of the nearby stations (43.26) on the same 244 folds. |
 | **Model upgrade on a separate date** (16 Dec, settings fixed in advance) | Adding stations in a 5 km buffer cut MAE from 34.26 to 31.46 and RMSE from 47.61 to 41.43 µg/m³ (163 matched station-hours). |
 | **Forecast check** (20 Dec, 06:00–10:00 IST, 16 stations) | Forecast MAE 64.76 vs 60.06 µg/m³ for simply holding the current value constant. The forecast did better at 06:00 and 07:00 but worse overall that morning. |
 | **Road-type sensitivity** | Adding 10–20% extra pollution for major roads changed none of the recommended routes. The live model uses no road multiplier. |
@@ -192,12 +203,45 @@ Our recorded replay of 17 December works locally but isn't in the public build. 
 
 ## Team
 
-| Name | GitHub | Worked on |
-|---|---|---|
-| Vaithish | [@Vaithish-techie](https://github.com/Vaithish-techie) | Air-quality model, validation, running companion, Smog Clock |
-| Suriya | | Routing, place search, arrival-deadline optimizer, loops and Mystery Run |
-| Yogeswar Stalin | [@yogeswar007-coder](https://github.com/yogeswar007-coder) | Backend API, local runner, AWS SAM template |
-| R Aadithya Mouli | [@thisisaadi123](https://github.com/thisisaadi123) | Frontend and design, Amazon Location and Polly integration, monitoring, CI |
+### Vaithish · Data science and environmental modelling ([@Vaithish-techie](https://github.com/Vaithish-techie))
+
+Air monitors in Delhi are unevenly spread and their readings often have gaps. Vaithish built the pipeline that fills those blind spots and turns raw readings into exposure estimates you can compare between routes.
+
+- Pulled live PM2.5 from OpenAQ and hourly forecasts from Open-Meteo, and cleaned up missing values, mismatched timestamps and patchy station coverage before any calculation.
+- Estimated air quality between stations with inverse distance weighting (closer stations count more), combined with a time model, so the app can predict the air at any point and time.
+- Replaced a single citywide average with dose scoring segment by segment, weighted by breathing rate per activity: a runner breathes in far more air than a walker on the same stretch.
+- Validated the model on 244 held-out station-hours, with 20.5% lower MAE than a local station average. Also tested the forecast's accuracy and showed uncertainty to users, so predictions stay honest.
+- Built the Delhi Smog Clock, the pollution heatmap and the Running Companion. Helped with AWS deployment, IAM, backend integration and live-data testing.
+
+### Suriya · Routing and geospatial engineering ([@Suriya928](https://github.com/Suriya928))
+
+Knowing where pollution pools only helps if the app can turn that into a route you can actually follow on real streets. Suriya turned the estimates into journeys and tested whether cleaner routes are worth taking.
+
+- Integrated openrouteservice for real walking, running and cycling paths on the road network.
+- Split each route into normalized segments, so the model scores pollution stretch by stretch instead of flattening the whole trip into one number.
+- Built pollution-aware route ranking and arrival-deadline planning, which weighs lower exposure against real travel-time limits.
+- Built Mystery Run, which generates and optimizes loop routes for runners who want to start and finish at the same spot.
+- Benchmarked alternative routes on 10 real Delhi trips to measure the trade-off between extra travel time and lower exposure.
+
+### Yogeswar · Backend engineering and AWS architecture ([@yogeswar007-coder](https://github.com/yogeswar007-coder))
+
+An app stalls if every tap calls external air and routing APIs directly. Yogeswar designed the AWS backbone that connects the parts and keeps data ready to serve.
+
+- Built the backend API that links the pollution model, the routing engine and the frontend, so each could evolve on its own and still fit together.
+- Designed the serverless layer on AWS Lambda, API Gateway and DynamoDB to keep scaling simple and costs low.
+- Set up hourly ingestion and caching with EventBridge Scheduler and DynamoDB, so user requests don't wait on outside providers.
+- Wrote the AWS SAM / CloudFormation template, so the whole backend deploys repeatably without clicking through the console.
+- Handled API reliability, recorded-data replay for consistent testing without live feeds, backend tests and production deployment.
+
+### Aadithya · Frontend engineering and product design ([@thisisaadi123](https://github.com/thisisaadi123))
+
+Nobody wants to read a PM2.5 equation to pick a route. Aadithya shaped the modelling and routing output into an app that makes sense at a glance, even if you know nothing about spatial modelling.
+
+- Built the responsive frontend in React, TypeScript and MapLibre: interactive routes and maps, plus departure-time controls that show how exposure changes through the morning.
+- Designed the route comparisons and visual breakdowns that show what you gain or lose in exposure with each option.
+- Integrated Amazon Polly for spoken air briefings in English and Hindi, so the information doesn't depend on reading charts.
+- Built School Walk Mode, the December Smog Calendar and indoor fitness discovery with Amazon Location Service, for days when staying inside is the better call.
+- Contributed to Amplify hosting, CI, CloudWatch monitoring and X-Ray tracing.
 
 ## AI use
 
