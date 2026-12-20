@@ -225,6 +225,7 @@
         "demo_trip":{"type":"object","required":["start_id","end_id","mode"],"properties":{"start_id":{"type":"string"},"end_id":{"type":"string"},"mode":{"enum":["walk","run","cycle"]}}},
         "modes":{"type":"array","items":{"type":"object","required":["mode","available","breathing_rate_l_min"],"properties":{"mode":{"enum":["walk","run","cycle"]},"available":{"type":"boolean"},"breathing_rate_l_min":{"type":"number"},"note":{"type":["string","null"]}}}},
         "validation":{"type":["object","null"],"description":"Held-out station report when supplied by Member 1"},
+        "forecast_scorecard":{"type":"object","description":"Optional historical aggregate forecast errors against later station observations and matched persistence baseline. Includes capture/evaluation timestamps and per-hour metrics."},
         "grid":{"type":["array","object","null"],"description":"Optional model estimates"}
       }}]},
       "Route":{"type":"object","required":["route_id","distance_m","duration_s","geometry"],"properties":{

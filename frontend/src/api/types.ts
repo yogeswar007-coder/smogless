@@ -180,6 +180,18 @@ export interface ValidationReport {
   rows: ValidationRow[];
 }
 
+export interface ForecastScorecard {
+  forecast_captured_at_utc: string;
+  time_range_utc: [string, string];
+  sample_count: number;
+  eligible_count: number;
+  station_count: number;
+  mae_ug_m3: number;
+  rmse_ug_m3: number;
+  persistence: { mae_ug_m3: number; rmse_ug_m3: number };
+  hours: { time_utc: string; lead_hours: number; sample_count: number; mae_ug_m3: number | null; persistence: { mae_ug_m3: number | null } }[];
+}
+
 export interface Source {
   name: string;
   /** Null when the API names a source we have no link for. */
@@ -210,6 +222,7 @@ export interface ContextResponse {
   replay: { replay_id: string; date_local: string } | null;
   stations: Station[];
   validation: ValidationReport | null;
+  forecast_scorecard?: ForecastScorecard | null;
   sources: Source[];
   warnings: string[];
 }

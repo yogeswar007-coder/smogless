@@ -187,6 +187,12 @@ def context(query, log):
         from routing.provider import MODE_PROFILES
         from routing.segments import configured_run_speed_kmh
 
+        scorecard_path = FIXTURES / "validation" / "forecast_scorecard_v1.json"
+        if scorecard_path.is_file():
+            scorecard = json.loads(scorecard_path.read_text(encoding="utf-8"))
+            if scorecard.get("model_version") == s["model_version"] and scorecard.get("sample_count", 0) > 0:
+                result["forecast_scorecard"] = scorecard
+
         result["modes"] = []
         for mode in MODE_PROFILES:
             assumptions = s.get("assumptions", {}).get(mode, {})

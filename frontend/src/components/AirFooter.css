@@ -40,6 +40,18 @@
   cursor: pointer;
 }
 
+.forecast-scorecard {
+  width: 100%;
+  padding: var(--s3);
+  background: var(--surface-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+}
+.forecast-scorecard summary { font-weight: 700; color: var(--ink); cursor: pointer; }
+.forecast-scorecard p { margin-top: var(--s2); }
+.forecast-scorecard table { width: 100%; border-collapse: collapse; margin-top: var(--s2); text-align: right; }
+.forecast-scorecard th, .forecast-scorecard td { padding: 4px; border-bottom: 1px solid var(--rule); }
+
 /* ---------- Dialog: the one place with a shadow ---------- */
 
 .about-dialog {

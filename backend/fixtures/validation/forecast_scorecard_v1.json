@@ -1,0 +1,100 @@
+{
+  "method": "Captured CAMS ratio versus constant station concentration",
+  "model_version": "idw-v2",
+  "data_mode": "recorded",
+  "units": "µg/m³",
+  "forecast_captured_at_utc": "2026-12-19T18:47:25.886889Z",
+  "anchor_utc": "2026-12-19T17:30:00Z",
+  "observations_retrieved_at_utc": "2026-12-20T08:08:34.805585Z",
+  "time_range_utc": [
+    "2026-12-20T00:30:00Z",
+    "2026-12-20T04:30:00Z"
+  ],
+  "sources": [
+    "OpenAQ / AirNow, CPCB",
+    "Open-Meteo / CAMS Global"
+  ],
+  "sample_count": 80,
+  "eligible_count": 80,
+  "station_count": 16,
+  "mae_ug_m3": 64.75693387018059,
+  "rmse_ug_m3": 83.52716162142927,
+  "bias_ug_m3": 56.01621156661789,
+  "persistence": {
+    "mae_ug_m3": 60.05625,
+    "rmse_ug_m3": 79.71478768083121,
+    "bias_ug_m3": 51.64375
+  },
+  "hours": [
+    {
+      "time_utc": "2026-12-20T00:30:00Z",
+      "lead_hours": 5.7094758641666665,
+      "sample_count": 16,
+      "mae_ug_m3": 61.88207662274282,
+      "rmse_ug_m3": 77.96057998360598,
+      "bias_ug_m3": 38.21817349926798,
+      "persistence": {
+        "mae_ug_m3": 71.1625,
+        "rmse_ug_m3": 91.36612473997133,
+        "bias_ug_m3": 56.05
+      }
+    },
+    {
+      "time_utc": "2026-12-20T01:30:00Z",
+      "lead_hours": 6.7094758641666665,
+      "sample_count": 16,
+      "mae_ug_m3": 66.78155197657397,
+      "rmse_ug_m3": 87.17487736753259,
+      "bias_ug_m3": 56.116398243045424,
+      "persistence": {
+        "mae_ug_m3": 68.41875,
+        "rmse_ug_m3": 89.3159595201216,
+        "bias_ug_m3": 58.68125
+      }
+    },
+    {
+      "time_utc": "2026-12-20T02:30:00Z",
+      "lead_hours": 7.7094758641666665,
+      "sample_count": 16,
+      "mae_ug_m3": 69.35138787213278,
+      "rmse_ug_m3": 90.24886108030643,
+      "bias_ug_m3": 65.62947474377748,
+      "persistence": {
+        "mae_ug_m3": 57.225,
+        "rmse_ug_m3": 77.00385542295918,
+        "bias_ug_m3": 50.3625
+      }
+    },
+    {
+      "time_utc": "2026-12-20T03:30:00Z",
+      "lead_hours": 8.709475864166667,
+      "sample_count": 16,
+      "mae_ug_m3": 66.8275042703758,
+      "rmse_ug_m3": 85.08157394395107,
+      "bias_ug_m3": 64.32870607613471,
+      "persistence": {
+        "mae_ug_m3": 50.39375,
+        "rmse_ug_m3": 68.38446917977795,
+        "bias_ug_m3": 45.03125
+      }
+    },
+    {
+      "time_utc": "2026-12-20T04:30:00Z",
+      "lead_hours": 9.709475864166667,
+      "sample_count": 16,
+      "mae_ug_m3": 58.94214860907761,
+      "rmse_ug_m3": 76.30787125955487,
+      "bias_ug_m3": 55.78830527086385,
+      "persistence": {
+        "mae_ug_m3": 53.08125,
+        "rmse_ug_m3": 69.57800029463337,
+        "bias_ug_m3": 48.09375
+      }
+    }
+  ],
+  "notes": [
+    "Only forecasts captured before the evaluated measurement intervals are used.",
+    "Forecast issuance time is unknown; lead time is measured from capture.",
+    "Temporal accuracy at known station locations, not unseen streets or inhaled-dose accuracy."
+  ]
+}

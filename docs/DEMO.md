@@ -26,9 +26,10 @@ The live planner compares legal candidate routes within our central Delhi pilot.
 | Fixed separate-date validation, Dec 16 | On 163 matched folds, the monitoring-buffer configuration reduced MAE from 34.26 to 31.46 and RMSE from 47.61 to 41.43 µg/m³. |
 | Ten-pair running-route benchmark, measured Dec 17 background and ORS routes retrieved Dec 19 | 29 candidates; 232/232 usable route/departure estimates, all limited quality; 7/80 departure comparisons had a different minimum-dose route from the fastest, with maximum estimated reduction 0.85%. |
 | Road-class sensitivity on the same benchmark | Major/road multipliers of 1.10/1.05 and 1.20/1.10 changed zero selected lowest-dose routes relative to the baseline. The production model uses multiplier 1. |
+| Historical forecast check, Dec 20 06:00–10:00 IST | 80/80 matched station-hours, 16 sites. Forecast MAE 64.76 µg/m³ versus 60.06 for constant concentration; forecast performed better during the first two evaluated hours and worse overall on this morning. |
 | Live AWS forecast case checked Dec 20 at 12:59 IST | Lodhi Garden → India Gate, running Dec 21, arrive by 08:00. Of 12 feasible scored combinations, the recommended 06:00 departure had estimated arrival 06:22:39 and 257.80 µg dose. The latest scored departure at 07:30 had 288.51 µg estimated dose, a 10.64% estimated difference. The current website may return different results after a refresh. |
 
-The station evaluation measures background spatial interpolation error at aligned hourly observations. Forecast and route-level inhalation accuracy are unvalidated. The benchmark reports estimated dose differences over the returned candidates, with sparse monitoring and illustrative breathing rates. These figures do not establish health benefits or exact street-level exposure.
+The station holdout evaluation measures background spatial interpolation error at aligned hourly observations. The forecast scorecard separately evaluates temporal estimates at known stations for one captured forecast. Route-level inhalation accuracy remains unvalidated. The benchmark reports estimated dose differences over the returned candidates, with sparse monitoring and illustrative breathing rates. These figures do not establish health benefits or exact street-level exposure.
 
 ## Public API acceptance checks (Dec 20)
 

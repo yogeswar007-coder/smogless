@@ -17,6 +17,7 @@ smogless-local.zip
 backend/fixtures/recorded/
 backend/fixtures/validation/*
 !backend/fixtures/validation/station_validation_summary_v2.json
+!backend/fixtures/validation/forecast_scorecard_v1.json
 
 # Generated deployment bundles
 smogless-cloudshell.zip
