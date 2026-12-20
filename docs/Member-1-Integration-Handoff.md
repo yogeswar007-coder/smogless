@@ -18,7 +18,7 @@ Updated 19 December 2026 after the verified real ORS benchmark and M3 local inte
 | Measured replay API | Both recorded ORS bundles imported; catalog, context and compare HTTP 200, 48/48 estimates exactly reproduce M2 benchmark |
 | Combined backend and frontend | 124 Python tests, 56 frontend tests, production Vite build and SAM build passed; deployment unverified |
 
-The validation report evaluates background spatial interpolation; its updated full-report MAE is 34.37 µg/m³ and RMSE is 45.86 µg/m³ on 244 successful folds. The matched comparisons in the [shared README](../README.md#current-air-quality-model-idw-v2-18-december-2026) are the appropriate before/after accuracy claims. Do not present synthetic route test results as verified journeys or measured dose improvements.
+The validation report evaluates background spatial interpolation; its updated full-report MAE is 34.37 µg/m³ and RMSE is 45.86 µg/m³ on 244 successful folds. The matched comparisons in the [shared README](TEAM_SPEC.md#current-air-quality-model-idw-v2-18-december-2026) are the appropriate before/after accuracy claims. Do not present synthetic route test results as verified journeys or measured dose improvements.
 
 ## Start the local integration
 

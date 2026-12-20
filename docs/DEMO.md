@@ -15,7 +15,7 @@ The live planner compares legal candidate routes within our central Delhi pilot.
 | 0:00–0:25 | Start with a runner who needs to arrive before 08:00 IST. Route duration and pollution concentrations both affect inhaled dose. |
 | 0:25–1:10 | Open the live trip. Choose Run, compare alternatives, then select an arrival deadline of 08:00. Apply the recommendation and show the departure strip, route map, estimated arrival and dose. Read the current values displayed by the application. |
 | 1:10–1:50 | Expand the exposure details. Explain inverse-distance weighting, the forecast ratio, segment midpoint integration, station coverage and the illustrative breathing rate. Show the actual historical station-holdout MAE and RMSE. |
-| 1:50–2:30 | Walk through the [architecture diagram](../README.md#4-architecture-and-flow). EventBridge schedules Lambda ingestion, DynamoDB stores normalized snapshots and cached routes, API Gateway and Lambda score routes, Amazon Location finds places, and Amplify hosts the frontend. CloudWatch records refresh and request outcomes. |
+| 1:50–2:30 | Walk through the [architecture diagram](TEAM_SPEC.md#4-architecture-and-flow). EventBridge schedules Lambda ingestion, DynamoDB stores normalized snapshots and cached routes, API Gateway and Lambda score routes, Amazon Location finds places, and Amplify hosts the frontend. CloudWatch records refresh and request outcomes. |
 | 2:30–3:00 | Show the observed benchmark and the limitations below. The arrival planner can reduce estimated exposure by changing the departure time, even when the fastest route also has the lowest estimated dose. |
 
 ## Evidence from actual experiments
