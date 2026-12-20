@@ -87,6 +87,10 @@ Resources:
           ORS_API_KEY: !Ref OrsKey
           RUN_SPEED_KMH: !Ref RunSpeedKmh
           PLACES_ENABLED: !Ref PlacesEnabled
+          # GET /v1/briefing reads its fixed-template text aloud with Amazon Polly (Kajal speaks Indian English and Hindi).
+          BRIEFING_AUDIO: 'true'
+          POLLY_VOICE: Kajal
+          POLLY_ENGINE: neural
       Policies:
         - Statement:
             - Effect: Allow
@@ -107,6 +111,10 @@ Resources:
             - Effect: Allow
               Action: geo-places:SearchNearby
               Resource: !Sub 'arn:${AWS::Partition}:geo-places:${AWS::Region}::provider/default'
+            # Polly has no resource to scope speech to (only lexicons, which we don't use).
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
       Events:
         Compare:
           Type: HttpApi
@@ -123,6 +131,9 @@ Resources:
         PlacesNearby:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/places/nearby, Method: GET}
+        Briefing:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: /v1/briefing, Method: GET}
         Replays:
           Type: HttpApi
           Properties: {ApiId: !Ref Http, Path: /v1/replays, Method: GET}

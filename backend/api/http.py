@@ -4,7 +4,7 @@ import time
 import uuid
 from .adapters import Problem
 from .cache import encode
-from .service import compare, context, health, nearby_places, places, reverse_place
+from .service import compare, context, health, load, nearby_places, places, reverse_place
 
 
 # Never use a caller-supplied path as a log field or metric key.
@@ -15,6 +15,7 @@ OPERATIONS = {
     ("GET", "/v1/places/reverse"): "places_reverse",
     ("GET", "/v1/places/nearby"): "places_nearby",
     ("POST", "/v1/compare"): "compare",
+    ("GET", "/v1/briefing"): "briefing",
 }
 
 
@@ -58,6 +59,10 @@ def handler(event, runtime=None, *, monitor=None):
                 result = catalog()
             elif operation == "context":
                 result = context(event.get("queryStringParameters") or {}, log)
+            elif operation == "briefing":
+                from .briefing import briefing
+                query = event.get("queryStringParameters") or {}
+                result = briefing(load(query, log)["snapshot"], query, log)
             elif operation == "places":
                 result = places(event.get("queryStringParameters") or {}, log)
             elif operation == "places_reverse":

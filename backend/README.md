@@ -31,6 +31,7 @@ Member 4 can set `VITE_API_BASE_URL=http://127.0.0.1:8080`. Serve the frontend a
 | GET /v1/context | Pass data_mode explicitly to retrieve station markers, bounds and time coverage |
 | GET /v1/replays | List imported recordings. An empty list is expected initially |
 | POST /v1/compare | Send the [sample JSON](fixtures/request.json) and use the [response example](fixtures/compare.json) to build the route view |
+| GET /v1/briefing | `lang=en` or `hi` plus data_mode: the spoken morning air report. Fixed templates filled from the snapshot ([briefing.py](api/briefing.py)); Amazon Polly audio as base64 MP3 when `BRIEFING_AUDIO=true` (set in the SAM template), otherwise text only |
 
 Use `[longitude, latitude]` in WGS84. The sample supports walk, run and cycle at the supplied coordinates and date. Join each option's scores to routes by `route_id`. Convert UTC to Asia/Kolkata. Move the slider locally from 06:00 through 09:30 IST in 30-minute steps. Keep null estimates distinct from zero and hide unavailable comparisons.
 
