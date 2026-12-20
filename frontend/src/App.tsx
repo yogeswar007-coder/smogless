@@ -19,7 +19,7 @@ import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/I
 import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt, formatTargetKm, pickNextLoopSeed } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
-import AirBriefing from "./components/AirBriefing";
+import RunningCompanion from "./components/RunningCompanion";
 import SmogCalendar from "./components/SmogCalendar";
 import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
 
@@ -721,10 +721,6 @@ export default function App() {
               when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
               whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
             />
-            {/* The spoken report is for before a trip is planned; sample-only mode has no server to read it. */}
-            {!usingFixtures && (state.compare.status === "idle" || state.compare.status === "error") && (
-              <AirBriefing dataMode={context.data_mode} replayId={context.replay?.replay_id} />
-            )}
             {/* Measured December mornings: a static file, so it also shows with sample data. */}
             {(state.compare.status === "idle" || state.compare.status === "error") && <SmogCalendar />}
             {comparison}
@@ -764,6 +760,16 @@ export default function App() {
         )}
         {context && <Frost />}
       </main>
+      {context && <RunningCompanion
+        context={context} data={results} slot={state.slot} selectedRouteId={state.selectedRouteId}
+        canPlay={!usingFixtures} canMystery={context.data_mode === "live" && !usingFixtures && state.compare.status !== "loading"}
+        onMystery={(distance) => {
+          const landmark = landmarkById(context, "india-gate") ?? context.landmarks[0];
+          const start = state.start ?? (landmark ? { coord: landmark.coord, landmarkId: landmark.id } : null);
+          if (start) discoverMystery(start, distance);
+        }}
+        onApply={(slot, routeId) => { dispatch({ type: "slot_set", slot }); dispatch({ type: "route_selected", routeId }); }}
+      />}
     </div>
   );
 }
