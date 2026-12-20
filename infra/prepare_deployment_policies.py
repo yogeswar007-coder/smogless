@@ -44,6 +44,7 @@ def policies(account: str, region: str) -> dict[str, dict]:
         allow(["lambda:InvokeFunction"], ingest),
         allow(["geo-places:SearchText"], geo_places),
         allow(["geo-places:ReverseGeocode"], geo_places),
+        allow(["geo-places:SearchNearby"], geo_places),
     ]
     # The deployer is responsible for provisioning. Generated runtime roles are
     # restricted by the boundary above and each role's policy in template.yaml.

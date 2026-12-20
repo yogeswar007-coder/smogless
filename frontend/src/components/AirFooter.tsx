@@ -17,7 +17,7 @@ import { validationSentence } from "../lib/aqi";
 import { runPaceNote } from "../lib/compare";
 import { RESTING_L_MIN, WHO_DAILY_PM25 } from "../lib/exposure";
 import { usingFixtures } from "../api/client";
-import { BUNDLED_DEMO_LINK } from "../lib/tripLink";
+import { BUNDLED_DEMO_LINK, isBundledDemo } from "../lib/tripLink";
 import ForecastScorecard from "./ForecastScorecard";
 
 interface AirFooterProps {
@@ -85,10 +85,23 @@ export default function AirFooter({ context, results }: AirFooterProps) {
       {synthetic && <p className="air-footer-caveats">Demo data: the air numbers are made up to show how it works.</p>}
       {context.data_mode === "live" && context.forecast_scorecard && <ForecastScorecard report={context.forecast_scorecard} />}
 
-      <button type="button" className="air-footer-link" onClick={() => dialog.current?.showModal()}>
-        How we estimate
-      </button>
-      {!usingFixtures && <a className="air-footer-link" href={BUNDLED_DEMO_LINK}>Open synthetic demo</a>}
+      <div className="air-footer-links">
+        <button type="button" className="air-footer-link" onClick={() => dialog.current?.showModal()}>
+          How we estimate
+        </button>
+        {/* One switch between real and sample data, worded for where you are now. */}
+        {isBundledDemo(window.location.search) ? (
+          <a className="air-footer-link" href="?data=live">
+            Back to live air data
+          </a>
+        ) : (
+          !usingFixtures && (
+            <a className="air-footer-link" href={BUNDLED_DEMO_LINK}>
+              Try it with sample data
+            </a>
+          )
+        )}
+      </div>
 
       <dialog
         ref={dialog}

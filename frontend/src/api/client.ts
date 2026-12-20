@@ -6,7 +6,7 @@
  * and demoed before the backend exists. Components never know which one
  * answered: they read `data_mode` from the payload, like they will in prod.
  */
-import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, LonLat, Place } from "./types";
+import type { ApiErrorBody, CompareRequest, CompareResponse, ContextResponse, IndoorPlace, LonLat, Place } from "./types";
 import syntheticContext from "../fixtures/synthetic-context.json";
 import { haversineM } from "../lib/geo";
 import { isBundledDemo } from "../lib/tripLink";
@@ -249,6 +249,38 @@ export async function reversePlace([lon, lat]: LonLat, signal?: AbortSignal): Pr
   if (reverseCache.size >= PLACE_CACHE_SIZE) reverseCache.delete(reverseCache.keys().next().value!);
   reverseCache.set(key, place);
   return place;
+}
+
+const nearbyCache = new Map<string, IndoorPlace[]>();
+
+/**
+ * Indoor places to exercise within 3 km of a point (gyms, indoor sports,
+ * badminton, squash), from Amazon Location Service via GET /v1/places/nearby.
+ * The point is rounded to about 110 m before it leaves the browser. Fixture
+ * mode has no backend: always empty.
+ */
+export async function nearbyPlaces([lon, lat]: LonLat, signal?: AbortSignal): Promise<IndoorPlace[]> {
+  if (usingFixtures) return [];
+  const params = new URLSearchParams({ lon: lon.toFixed(3), lat: lat.toFixed(3) });
+  const key = params.toString();
+  const cached = nearbyCache.get(key);
+  if (cached) return cached;
+  const data = await request<{ places?: unknown }>(`/v1/places/nearby?${params}`, { method: "GET" }, signal);
+  const raw = (Array.isArray(data.places) ? data.places : []) as (Partial<IndoorPlace> | null)[];
+  const places = raw.filter(
+    (p): p is IndoorPlace =>
+      !!p &&
+      typeof p.id === "string" &&
+      typeof p.name === "string" &&
+      typeof p.address === "string" &&
+      typeof p.kind === "string" &&
+      Array.isArray(p.coord) &&
+      p.coord.length === 2 &&
+      p.coord.every((n: unknown) => typeof n === "number" && Number.isFinite(n)),
+  );
+  if (nearbyCache.size >= PLACE_CACHE_SIZE) nearbyCache.delete(nearbyCache.keys().next().value!);
+  nearbyCache.set(key, places);
+  return places;
 }
 
 // ---------------------------------------------------------------------------

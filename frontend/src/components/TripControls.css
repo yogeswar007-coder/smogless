@@ -362,6 +362,23 @@
   font-size: var(--text-xs);
 }
 
+/* ---------- Leaving: day and start time, read as one sentence ---------- */
+
+.when-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.when-label {
+  font-weight: 600;
+}
+
+.when-from {
+  color: var(--ink-muted);
+}
+
 /* ---------- Actions ---------- */
 
 .trip-actions {
@@ -413,6 +430,18 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.trip-card-meta {
+  display: grid;
+  justify-items: end;
+  gap: var(--s1);
+}
+
+.trip-card-when {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .trip-card:hover {

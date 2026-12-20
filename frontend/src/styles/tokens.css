@@ -4,11 +4,46 @@
  * Every colour pair used for text is checked against WCAG AA (4.5:1).
  */
 
+/* Type from Ek Type, a Mumbai foundry. Both families have Devanagari
+   companions, so a Hindi version can keep the same voice. */
 @font-face {
-  font-family: "Schibsted Grotesk";
-  src: url("/fonts/schibsted-grotesk-wght.v2.woff2") format("woff2-variations"),
-       url("/fonts/schibsted-grotesk-wght.v2.woff2") format("woff2");
-  font-weight: 400 900;
+  font-family: "Anek Latin";
+  src: url("/fonts/anek-latin-wdth-wght.woff2") format("woff2-variations"),
+       url("/fonts/anek-latin-wdth-wght.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mukta";
+  src: url("/fonts/mukta-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mukta";
+  src: url("/fonts/mukta-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mukta";
+  src: url("/fonts/mukta-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mukta";
+  src: url("/fonts/mukta-700.woff2") format("woff2");
+  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
@@ -43,13 +78,17 @@
   --sky-twilight: #4a5f7c;  /* civil twilight: white text 6.4:1 */
   --sky-day: #ffffff;
 
-  /* Type: Schibsted Grotesk only. Scale 13 / 15 / 17 / 21 / 28. */
-  --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --text-xs: 0.8125rem;
-  --text-sm: 0.9375rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.3125rem;
-  --text-xl: 1.75rem;
+  /* Type: Anek Latin (semi-expanded) for headlines and big numbers, Mukta for
+     everything people read and tap. Mukta's lowercase is small for its size,
+     so the scale is a step up: 14 / 16 / 18 / 22 / 30. */
+  --font-display: "Anek Latin", "Mukta", system-ui, sans-serif;
+  --font: "Mukta", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display-stretch: 110%;
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.875rem;
 
   /* Space: 4px base */
   --s1: 4px;

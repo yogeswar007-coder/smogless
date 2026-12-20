@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompareResponse, DepartureOption, Route, RouteScore } from "../api/types";
 import {
+  cleanestMeanAt,
   bestDepartureFor,
   coverageNote,
   departureNote,
@@ -246,5 +247,19 @@ describe("runPaceNote", () => {
     const data = payload([route("a", 1200)], [option(T0, [score("a", 100)], "a", "a")]);
     expect(runPaceNote({ ...data, assumptions: { ...data.assumptions, run_speed_km_h: 8 } })).toBe("Running times assume an easy 8 km/h pace.");
     expect(runPaceNote(data)).toBe("Running times assume an easy, steady pace.");
+  });
+});
+
+describe("cleanestMeanAt", () => {
+  it("is the lowest scored route average at that departure, or null", () => {
+    const data = {
+      options: [
+        { scores: [{ mean_pm25_ug_m3: 199 }, { mean_pm25_ug_m3: 187 }, { mean_pm25_ug_m3: null }] },
+        { scores: [{ mean_pm25_ug_m3: null }] },
+      ],
+    } as unknown as CompareResponse;
+    expect(cleanestMeanAt(data, 0)).toBe(187);
+    expect(cleanestMeanAt(data, 1)).toBeNull();
+    expect(cleanestMeanAt(data, 5)).toBeNull();
   });
 });

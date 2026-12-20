@@ -141,6 +141,11 @@ export interface Place {
   coord: LonLat;
 }
 
+/** An indoor place to exercise, from GET /v1/places/nearby. `kind` is a plain name: "Gym", "Badminton"… */
+export interface IndoorPlace extends Place {
+  kind: string;
+}
+
 export interface ModeInfo {
   mode: Mode;
   available: boolean;
@@ -188,6 +193,8 @@ export interface ForecastScorecard {
   station_count: number;
   mae_ug_m3: number;
   rmse_ug_m3: number;
+  /** Average signed error: positive means the forecast predicted more smog than measured. */
+  bias_ug_m3?: number;
   persistence: { mae_ug_m3: number; rmse_ug_m3: number };
   hours: { time_utc: string; lead_hours: number; sample_count: number; mae_ug_m3: number | null; persistence: { mae_ug_m3: number | null } }[];
 }

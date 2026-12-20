@@ -2,18 +2,20 @@
  * App shell: owns state (see state.ts), talks to the API client, and hands
  * plain props to the components. Components never fetch.
  */
-import { Component, useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { ContextResponse, DataMode, Landmark, LonLat, Mode, Place } from "./api/types";
-import { ApiError, compare, getContext, reversePlace, usingFixtures } from "./api/client";
+import { ApiError, compare, getContext, nearbyPlaces, reversePlace, usingFixtures } from "./api/client";
 import { initialState, reducer, type ContextState, type Endpoint, type Which } from "./state";
 import { endpointProblem, insideBBox } from "./lib/geo";
 import { formatDateIST, formatTimeIST, isoDateIST } from "./lib/format";
-import { pickTripDate } from "./lib/tripDate";
+import { dayLabel, nextHalfHour, pickTripDate } from "./lib/tripDate";
 import { pinLabel, placeLabel } from "./lib/places";
-import { BUNDLED_DEMO_LINK, isBundledDemo, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
+import { BUNDLED_DEMO_LINK, parseTripLink, resolvePlace, tripLinkSearch } from "./lib/tripLink";
 import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
+import { nearestIndoor, type IndoorState } from "./components/IndoorPlaces";
+import { POOR_PM25, cleanestMeanAt } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
 import { Frost, Lights, SnowToggle, Snowfall, WinterScene, useSnowSetting } from "./components/Winter";
 
@@ -125,8 +127,11 @@ export default function App() {
   const localInput = (value: number) => `${isoDateIST(new Date(value).toISOString())}T${formatTimeIST(new Date(value).toISOString())}`;
   const earliest = context ? Math.ceil(Math.max(Date.now(), Date.parse(context.anchor_utc)) / 60_000) * 60_000 : 0;
   const latest = context?.coverage_utc ? Date.parse(context.coverage_utc[1]) - 211 * 60_000 : null;
-  const defaultWindow = defaultTrip && "date" in defaultTrip ? `${defaultTrip.date}T06:00` : localInput(earliest);
-  const activeWindow = windowStart || (context?.data_mode === "live" && Date.parse(`${defaultWindow}+05:30`) < earliest ? localInput(earliest) : defaultWindow);
+  // Default: the next morning at 06:00, or the next half hour if that has passed.
+  const firstStart = Math.min(nextHalfHour(earliest), latest ?? Number.POSITIVE_INFINITY);
+  const defaultWindow = defaultTrip && "date" in defaultTrip ? `${defaultTrip.date}T06:00` : localInput(firstStart);
+  const activeWindow = windowStart || (context?.data_mode === "live" && Date.parse(`${defaultWindow}+05:30`) < earliest ? localInput(firstStart) : defaultWindow);
+  const live = context?.data_mode === "live";
 
   /** Cancel any comparison still running: its inputs are about to change. */
   const cancelInFlight = () => {
@@ -283,6 +288,38 @@ export default function App() {
     // Re-run only when a pin moves, is replaced, or gets its name.
   }, [state.start?.coord, state.end?.coord, state.start?.name, state.end?.name]);
 
+  /**
+   * Indoor places near the start, asked for only when every route at the
+   * chosen time is Poor air or worse (the panel then offers them).
+   */
+  const [indoor, setIndoor] = useState<IndoorState | null>(null);
+  const [focusedIndoorId, setFocusedIndoorId] = useState<string | null>(null);
+  const readyData = state.compare.status === "ready" ? state.compare.data : null;
+  const cleanestNow = readyData ? cleanestMeanAt(readyData, state.slot) : null;
+  // Sample data has no backend to search places, so the section stays hidden there.
+  const indoorWanted = !usingFixtures && cleanestNow !== null && cleanestNow >= POOR_PM25 && !!state.start;
+  const startCoord = state.start?.coord ?? null;
+  useEffect(() => {
+    setFocusedIndoorId(null);
+    if (!indoorWanted || !startCoord) {
+      setIndoor(null);
+      return;
+    }
+    const controller = new AbortController();
+    setIndoor({ status: "loading" });
+    nearbyPlaces(startCoord, controller.signal)
+      .then((places) => setIndoor({ status: "ready", places }))
+      .catch(() => {
+        if (!controller.signal.aborted) setIndoor({ status: "error" });
+      });
+    return () => controller.abort();
+  }, [indoorWanted, startCoord]);
+  // Memoised: a new array each render would redraw the map pins every time.
+  const indoorOnMap = useMemo(
+    () => (indoor?.status === "ready" && startCoord ? nearestIndoor(indoor.places, startCoord) : []),
+    [indoor, startCoord],
+  );
+
   /** An address from search: keep its name so the panel and share text say "Hauz Khas Village", not "Dropped pin". */
   const handlePlace = (which: Which, place: Place) => {
     const { title } = placeLabel(place);
@@ -403,7 +440,7 @@ export default function App() {
               </button>
               {!usingFixtures && (
                 <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>
-                  Open synthetic demo
+                  Use sample data instead
                 </a>
               )}
             </div>
@@ -450,15 +487,9 @@ export default function App() {
                 dispatch({ type: "mode_set", mode });
               }}
               onCompare={compareCurrent}
+              when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
+              whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
             />
-            {context.data_mode === "live" && (
-              <section className="panel-section arrival-planner" aria-label="Departure window">
-                <label htmlFor="departure-window">Compare departures starting (IST)</label>
-                <input id="departure-window" type="datetime-local" step={60} min={localInput(earliest)} max={latest === null ? undefined : localInput(latest)} value={activeWindow} onChange={(event) => setWindowStart(event.target.value)} />
-                <p className="arrival-planner-detail">Eight departures, every 30 minutes. Choose any date and time within forecast coverage.</p>
-                <button className="button button-secondary" type="button" disabled={!state.start || !state.end || state.compare.status === "loading" || !activeWindow || Date.parse(`${activeWindow}+05:30`) < earliest || (latest !== null && Date.parse(`${activeWindow}+05:30`) > latest)} onClick={compareCurrent}>Compare this window</button>
-              </section>
-            )}
             <RouteComparison
               compare={state.compare}
               slot={state.slot}
@@ -472,14 +503,13 @@ export default function App() {
               center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
               onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
               onRetry={compareCurrent}
+              start={state.start?.coord ?? null}
+              indoor={indoor}
+              focusedIndoorId={focusedIndoorId}
+              onFocusIndoor={setFocusedIndoorId}
               onDemoTrip={runDemoTrip}
             />
             <AirFooter context={context} results={results} />
-            {isBundledDemo(window.location.search) && (
-              <div className="panel-section">
-                <a className="button button-secondary" href="?data=live">Return to live pollution data</a>
-              </div>
-            )}
           </>
         )}
         <WinterScene />
@@ -503,6 +533,9 @@ export default function App() {
               onEndpointRemove={removeEndpoint}
               onRouteSelect={(routeId) => dispatch({ type: "route_selected", routeId })}
               onCancelPicking={() => dispatch({ type: "picking_set", which: null })}
+              indoor={indoorOnMap}
+              focusedIndoorId={focusedIndoorId}
+              onIndoorSelect={setFocusedIndoorId}
             />
           </MapBoundary>
         )}

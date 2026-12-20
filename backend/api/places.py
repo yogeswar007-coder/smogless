@@ -1,4 +1,5 @@
-"""Amazon Location Service Places V2 adapter: SearchText (typed search) and ReverseGeocode (a pin's address)."""
+"""Amazon Location Service Places V2 adapter: SearchText (typed search), ReverseGeocode (a pin's address)
+and SearchNearby (indoor places to exercise)."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from threading import Lock
 
 from .adapters import Problem
@@ -319,3 +321,155 @@ def reverse_place(
                 log["places_cache_error"] = True
     log["result_count"] = len(places)
     return {"place": places[0] if places else None}
+
+
+# ---------------------------------------------------------------------------
+# Nearby indoor places: somewhere to exercise when the air outside is bad
+# ---------------------------------------------------------------------------
+
+NEARBY_PRECISION = 3  # ~110 m: nearby starts share one cached answer, and the exact point is never sent.
+NEARBY_RADIUS_M = 3000
+NEARBY_MAX_RESULTS = 6
+# Amazon Location category IDs (developer guide, "Categories filters"), mapped to plain names.
+# Mostly-outdoor venues (stadiums, open pools) are left out on purpose.
+INDOOR_KINDS = {
+    "fitness-health_club": "Gym",
+    "indoor_sports": "Indoor sports",
+    "badminton": "Badminton",
+    "squash_court": "Squash",
+    "recreation_center": "Recreation centre",
+}
+
+
+def nearby_cache_key(lon: float, lat: float, region: str) -> str:
+    """Hashed like the other place keys, so stored keys never reveal someone's start."""
+    identity = [lon, lat, region, sorted(INDOOR_KINDS), NEARBY_RADIUS_M, "geo-places-search-nearby-v2"]
+    return "PLACE#" + hashlib.sha256(_encode(identity).encode("utf-8")).hexdigest()
+
+
+# Amazon Location tags many unrelated businesses "fitness-health_club" in Delhi
+# (textile "spinning mills", property dealers, spas, shops, open-air gyms), so a
+# result must also look like a place to exercise indoors, by name or main category.
+_EXERCISE_NAME = re.compile(
+    r"gym|fitness|\bfit\b|yoga|health club|racquet|badminton|squash|sports|crossfit|pilates|zumba|workout"
+    r"|muscle|athletic|boxing|martial|kickbox",
+    re.IGNORECASE,
+)
+_NOT_EXERCISE_NAME = re.compile(
+    r"\bmills?\b|spinning|limited|\bltd\b|propert|franchise|sales office|\bspa\b|salon|open gym|outdoor|meditation",
+    re.IGNORECASE,
+)
+_NOT_EXERCISE_CATEGORIES = {
+    "business_facility",
+    "park-recreation_area",
+    "real_estate_services",
+    "hair_and_beauty",
+    "nail_salon",
+    "sporting_goods_store",
+}
+_SPECIFIC_CATEGORIES = {"badminton", "indoor_sports", "squash_court", "recreation_center"}
+
+
+def _looks_like_address(name: str) -> bool:
+    """'Neihpuii C 1 11 Pandara Park': two or more bare numbers mean a house address, not a business."""
+    return len(re.findall(r"\b\d+[a-z]?\b", name, re.IGNORECASE)) >= 2
+
+
+def _indoor_kind(item: dict) -> str | None:
+    """A plain name ("Gym", "Yoga studio", "Badminton"…) for a real indoor exercise place, or None to drop it."""
+    categories = item.get("Categories")
+    title = item.get("Title")
+    if not isinstance(categories, list) or not isinstance(title, str):
+        return None
+    ids = [c.get("Id") for c in sorted((c for c in categories if isinstance(c, dict)), key=lambda c: not c.get("Primary"))]
+    indoor = [i for i in ids if i in INDOOR_KINDS]
+    if not indoor:
+        return None
+    if _NOT_EXERCISE_NAME.search(title) or _looks_like_address(title):
+        return None
+    if any(i in _NOT_EXERCISE_CATEGORIES for i in ids):
+        return None
+    # A shop that also coaches (sporting_instruction_and_camps) is kept; a plain shop is not.
+    if "specialty_store" in ids and "sporting_instruction_and_camps" not in ids:
+        return None
+    if not (_EXERCISE_NAME.search(title) or indoor[0] in _SPECIFIC_CATEGORIES):
+        return None
+    if re.search(r"yoga", title, re.IGNORECASE):
+        return "Yoga studio"
+    return INDOOR_KINDS[indoor[0]]
+
+
+def parse_search_nearby_response(payload: dict, max_results: int = NEARBY_MAX_RESULTS) -> list[dict]:
+    """SearchNearby results as places with a plain kind ("Gym"); results without an indoor category are dropped."""
+    items = payload.get("ResultItems") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+    kinds = {}
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("PlaceId"), str):
+            kind = _indoor_kind(item)
+            if kind:
+                kinds[item["PlaceId"].strip()] = kind
+    places = parse_search_text_response(
+        {"ResultItems": [i for i in items if isinstance(i, dict) and str(i.get("PlaceId", "")).strip() in kinds]},
+        max_results=max_results,
+    )
+    return [{**place, "kind": kinds[place["id"]]} for place in places]
+
+
+def _valid_cached_nearby(value) -> bool:
+    return _valid_cached_places(value) and all(isinstance(p.get("kind"), str) for p in value)
+
+
+def _call_search_nearby(lon: float, lat: float, region: str, client=None) -> list[dict]:
+    if client is None:
+        client = _create_client(region)
+    response = _provider_call(lambda: client.search_nearby(
+        QueryPosition=[lon, lat],
+        QueryRadius=NEARBY_RADIUS_M,
+        MaxResults=20,
+        Filter={"IncludeCategories": sorted(INDOOR_KINDS), "IncludeCountries": ["IND"]},
+    ))
+    return parse_search_nearby_response(response)
+
+
+def nearby_places(
+    query: dict | None,
+    log: dict,
+    *,
+    cache=None,
+    bounds,
+    buffer_deg: float = PLACES_BUFFER_DEG,
+    client=None,
+) -> dict:
+    """Up to six indoor places to exercise within 3 km of a point, nearest first. Cached for an hour."""
+    bbox = search_bounds(bounds, buffer_deg=buffer_deg)
+    lon, lat = validate_point(query, bbox)
+    lon, lat = round(lon, NEARBY_PRECISION), round(lat, NEARBY_PRECISION)
+    # Privacy: never log the point or the returned places.
+    if client is None and not is_enabled():
+        raise Problem(503, "places_unavailable", "Place search is not configured.")
+    region = configured_region()
+    key = nearby_cache_key(lon, lat, region)
+
+    places = None
+    if cache is not None:
+        try:
+            cached = cache.read(key)
+            if cached is not None and _valid_cached_nearby(cached):
+                places = cached
+        except Exception:
+            log["places_cache_error"] = True
+    log["places_cache_hit"] = places is not None
+    if places is None:
+        import time
+
+        places = _call_search_nearby(lon, lat, region, client=client)
+        log["provider"] = "success"
+        if cache is not None:
+            try:
+                cache.write(key, places, expires=int(time.time()) + CACHE_TTL_S)
+            except Exception:
+                log["places_cache_error"] = True
+    log["result_count"] = len(places)
+    return {"places": places}

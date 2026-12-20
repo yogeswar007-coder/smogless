@@ -251,6 +251,18 @@
   line-height: 15px;
 }
 
+.legend-indoor {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 3px;
+  border: 1.5px solid var(--ink);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
 .legend-zone {
   width: 28px;
   height: 14px;
@@ -399,4 +411,35 @@
 
 .endpoint-remove {
   pointer-events: auto;
+}
+
+/* ---------- Indoor places: small round pins, named when picked in the panel ---------- */
+
+.indoor-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 13px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: 600 12px/1 var(--font);
+  cursor: pointer;
+}
+
+.indoor-marker:hover,
+.indoor-marker[data-focused="true"] {
+  background: var(--ink);
+  color: var(--surface-raised);
+  z-index: 3;
+}
+
+.indoor-marker-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

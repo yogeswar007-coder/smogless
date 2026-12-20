@@ -1,15 +1,15 @@
 /**
  * The routes, as choices, the way ride apps list ride options: what kind of
  * route it is, how long it takes, and one comparison with the fastest.
- * Under that, the two modelled figures the comparison comes from: average
- * PM2.5 along the route and the PM2.5 you'd breathe in.
+ * Beside the distance, the modelled figure the comparison comes from: the
+ * PM2.5 you'd breathe in. The route's average air is in "What this means for you".
  * The suggested route comes first; picking a card highlights it on the map.
  */
 import "./RouteOptions.css";
 import type { CompareResponse, DepartureOption, RouteScore } from "../api/types";
 import { ROLE_LABEL, formatMinutes, routeRole, vsFastest } from "../lib/compare";
 import { formatDose } from "../lib/exposure";
-import { formatDistance, formatPm25 } from "../lib/format";
+import { formatDistance } from "../lib/format";
 
 interface RouteOptionsProps {
   data: CompareResponse;
@@ -72,13 +72,10 @@ export default function RouteOptions({ data, option, suggestedRouteId, selectedR
                       )
                     )}
                     <span className="route-option-distance">{formatDistance(route.distance_m)}</span>
+                    {!noEstimate && score && (
+                      <span className="route-option-dose">{formatDose(score.dose_ug!)} breathed in</span>
+                    )}
                   </span>
-                  {!noEstimate && score && (
-                    <span className="route-option-figures">
-                      <span>{formatPm25(score.mean_pm25_ug_m3)} average PM2.5</span>
-                      <span>{formatDose(score.dose_ug!)} breathed in</span>
-                    </span>
-                  )}
                   {quality && <span className="route-option-quality">{quality}</span>}
                 </span>
                 <span className="route-option-time">{formatMinutes(route.duration_s)}</span>

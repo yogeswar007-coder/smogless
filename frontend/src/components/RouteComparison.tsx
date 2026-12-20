@@ -3,17 +3,20 @@
  * always a deliberately designed screen: loading, each failure, each data
  * situation, and results.
  *
- * On success it reads like a ride app: when you're leaving (the time strip,
- * like a pickup-time picker), then the answer for that time (what to take,
- * and why in one line), then the routes to pick from.
+ * On success it reads answer first: what to take and why in one line, the
+ * routes to pick from, then when to leave (the time strip). Extras fold away
+ * or appear only when they help: an arrival deadline, indoor places when every
+ * route is Poor air, and the modelling behind the numbers.
  */
 import "./RouteComparison.css";
 import { useState } from "react";
 import type { ApiErrorKind } from "../api/client";
-import type { Mode, ValidationReport } from "../api/types";
+import type { LonLat, Mode, ValidationReport } from "../api/types";
 import type { CompareState } from "../state";
 import {
+  POOR_PM25,
   bestDepartureFor,
+  cleanestMeanAt,
   coverageNote,
   formatMinutes,
   runPaceNote,
@@ -30,6 +33,8 @@ import { morningLabel } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
 import ArrivalPlanner from "./ArrivalPlanner";
 import RouteOptions from "./RouteOptions";
+import IndoorPlaces, { type IndoorState } from "./IndoorPlaces";
+import { pm25Band } from "../lib/aqi";
 import { SnowmanBuilding } from "./Winter";
 import TimeStrip from "./TimeStrip";
 
@@ -46,6 +51,11 @@ interface RouteComparisonProps {
   tripName: string;
   /** M1's station hold-out test, from /v1/context; null when not run. */
   validation: ValidationReport | null;
+  /** Start of the trip, for indoor places nearby. */
+  start: LonLat | null;
+  indoor: IndoorState | null;
+  focusedIndoorId: string | null;
+  onFocusIndoor: (id: string | null) => void;
   onSlot: (slot: number) => void;
   onSelectRoute: (routeId: string) => void;
   onRetry: () => void;
@@ -204,7 +214,7 @@ export default function RouteComparison(props: RouteComparisonProps) {
             </button>
           )}
           {showBundledDemo && (
-            <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>Open synthetic demo</a>
+            <a className="button button-secondary" href={BUNDLED_DEMO_LINK}>Use sample data instead</a>
           )}
         </div>
         {!showRetry && !showDemo && !showBundledDemo && !recovery.hint && <p>Change the start, destination or travel mode above, then compare again.</p>}
@@ -236,10 +246,33 @@ export default function RouteComparison(props: RouteComparisonProps) {
   const coverage = coverageNote(summary);
   // When every estimate is rough, say it once here instead of on every card.
   const allRough = option.scores.length > 0 && option.scores.every((sc) => sc.quality === "limited");
+  // Indoor places only when even the cleanest way outside is Poor air or worse.
+  const cleanest = cleanestMeanAt(data, slot);
+  const indoorBand = cleanest !== null && cleanest >= POOR_PM25 ? pm25Band(cleanest) : null;
 
   return (
     <section className="panel-section results results-ready" aria-labelledby="headline">
-      {/* Time first, like a ride app's "pickup time": everything below is for the time picked here. */}
+      <div className="decision" aria-live="polite">
+        {/* Keyed on the time, so a new answer visibly arrives when the time changes. */}
+        <div key={slot} className="decision-body">
+          <h2 id="headline" className="decision-headline">
+            {headline(summary)}
+          </h2>
+          {why && <p className="decision-why">{why}</p>}
+          {coverage && <p className="decision-caution">{coverage}</p>}
+          {allRough && <p className="decision-caution">Rough estimates: there are few air stations near these routes.</p>}
+        </div>
+      </div>
+
+      <RouteOptions
+        data={data}
+        option={option}
+        suggestedRouteId={suggestedId}
+        selectedRouteId={selectedRouteId}
+        showQuality={!allRough}
+        onSelect={props.onSelectRoute}
+      />
+
       {/* With no estimates at any time there is nothing to choose between. */}
       {times.bestSlot !== null && (
         <TimeStrip
@@ -267,27 +300,6 @@ export default function RouteComparison(props: RouteComparisonProps) {
         />
       )}
 
-      <div className="decision" aria-live="polite">
-        {/* Keyed on the time, so a new answer visibly arrives when the time changes. */}
-        <div key={slot} className="decision-body">
-          <h2 id="headline" className="decision-headline">
-            {headline(summary)}
-          </h2>
-          {why && <p className="decision-why">{why}</p>}
-          {coverage && <p className="decision-caution">{coverage}</p>}
-          {allRough && <p className="decision-caution">Rough estimates: there are few air stations near these routes.</p>}
-        </div>
-      </div>
-
-      <RouteOptions
-        data={data}
-        option={option}
-        suggestedRouteId={suggestedId}
-        selectedRouteId={selectedRouteId}
-        showQuality={!allRough}
-        onSelect={props.onSelectRoute}
-      />
-
       <TripActions
         coords={data.routes.find((r) => r.route_id === stripRouteId)?.geometry.coordinates ?? []}
         minutes={formatMinutes(data.routes.find((r) => r.route_id === stripRouteId)?.duration_s ?? 0)}
@@ -295,6 +307,16 @@ export default function RouteComparison(props: RouteComparisonProps) {
         mode={props.mode}
         shareText={shareMessage(props.tripName, props.mode, morningLabel(option.departure_utc), formatTimeIST(option.departure_utc), headline(summary), why)}
       />
+
+      {indoorBand && props.indoor && props.start && (
+        <IndoorPlaces
+          state={props.indoor}
+          start={props.start}
+          band={indoorBand}
+          focusedId={props.focusedIndoorId}
+          onFocus={props.onFocusIndoor}
+        />
+      )}
 
       <ExposureDetails data={data} slot={slot} routeId={stripRouteId} validation={props.validation} onSlot={props.onSlot} />
     </section>

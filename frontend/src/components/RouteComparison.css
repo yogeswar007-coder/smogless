@@ -28,55 +28,73 @@
   color: var(--caution);
 }
 
-.arrival-planner {
-  display: grid;
-  gap: var(--s3);
-  padding: var(--s4);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
+/* "Need to arrive by a set time?": a quiet disclosure under the time strip. */
+.arrive-by {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
 
-.arrival-planner-control {
+.arrive-by summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 48px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.arrive-by summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns when open. */
+.arrive-by summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--ink-muted);
+  border-bottom: 2px solid var(--ink-muted);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.arrive-by[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.arrive-by-body {
+  display: grid;
   gap: var(--s3);
+  padding-bottom: var(--s4);
 }
 
-.arrival-planner-control label {
-  font-size: var(--text-md);
-  font-weight: 700;
+.arrive-by-control {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-weight: 600;
 }
 
-.arrival-planner-control label span,
-.arrival-planner-detail {
-  color: var(--ink-muted);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
-.arrival-planner-control select {
-  min-height: 44px;
-  max-width: 65%;
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
-
-.arrival-planner-result {
+.arrive-by-result {
   display: grid;
   gap: var(--s2);
+  justify-items: start;
+}
+
+.arrive-by-answer strong {
+  color: var(--lower-dose-ink);
+}
+
+.arrive-by-why {
+  color: var(--ink-muted);
   font-size: var(--text-sm);
 }
 
-.arrival-planner-title {
-  color: var(--lower-dose-ink);
-  font-size: var(--text-lg);
-  font-weight: 750;
+.arrive-by-note {
+  color: var(--caution);
+  font-size: var(--text-xs);
 }
 
 /* ---------- Loading: the shape of what's coming, no spinner ---------- */

@@ -63,6 +63,24 @@
         }
       }
     },
+    "/v1/places/nearby": {
+      "get": {
+        "operationId": "nearbyIndoorPlaces",
+        "summary": "Indoor places to exercise near a point (gyms, indoor sports, badminton, squash, recreation centres)",
+        "description": "Calls Amazon Location Service Places V2 (geo-places:SearchNearby) server-side with IAM credentials, within 3 km, filtered to indoor activity categories and then to results whose name or main category shows a place to exercise (Delhi data tags some unrelated businesses as fitness clubs). The point must be inside the pilot bounding box plus buffer and is rounded to 3 decimals (about 110 m) before it is sent or cached. Results are cached for an hour under a hashed key. Points and places are never logged. Indoor air quality is not measured.",
+        "parameters": [
+          {"name":"lon","in":"query","required":true,"schema":{"type":"number"},"example":77.2295},
+          {"name":"lat","in":"query","required":true,"schema":{"type":"number"},"example":28.6129}
+        ],
+        "responses": {
+          "200":{"description":"Up to six places, nearest first; may be empty","content":{"application/json":{"schema":{"type":"object","required":["places","request_id"],"properties":{"places":{"type":"array","maxItems":6,"items":{"allOf":[{"$ref":"#/components/schemas/Place"},{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["Gym","Yoga studio","Indoor sports","Badminton","Squash","Recreation centre"]}}}]}},"request_id":{"type":"string"}}}}}},
+          "400":{"$ref":"#/components/responses/Invalid"},
+          "429":{"$ref":"#/components/responses/RateLimited"},
+          "502":{"$ref":"#/components/responses/Dependency"},
+          "503":{"$ref":"#/components/responses/Unavailable"}
+        }
+      }
+    },
     "/v1/places/reverse": {
       "get": {
         "operationId": "reversePlace",

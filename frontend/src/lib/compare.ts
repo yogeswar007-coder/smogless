@@ -290,3 +290,18 @@ export function runPaceNote(data: CompareResponse): string {
   const pace = runPaceKmH(data);
   return pace !== null ? `Running times assume an easy ${pace} km/h pace.` : "Running times assume an easy, steady pace.";
 }
+
+/** PM2.5 from which CPCB calls the air "Poor" (91 µg/m³ and up). */
+export const POOR_PM25 = 91;
+
+/**
+ * The lowest route-average PM2.5 among the routes scored at a departure, or
+ * null when none is scored. When even this is Poor, every way of going
+ * outside at that time is, so indoor options are worth offering.
+ */
+export function cleanestMeanAt(data: CompareResponse, slot: number): number | null {
+  const means = (data.options[slot]?.scores ?? [])
+    .map((s) => s.mean_pm25_ug_m3)
+    .filter((m): m is number => m !== null && Number.isFinite(m));
+  return means.length ? Math.min(...means) : null;
+}

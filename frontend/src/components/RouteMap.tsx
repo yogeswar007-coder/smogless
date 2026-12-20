@@ -14,7 +14,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import type { Feature, FeatureCollection, LineString as GeoLine, Polygon } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./RouteMap.css";
-import type { DepartureOption, LonLat, Route, Station } from "../api/types";
+import type { DepartureOption, IndoorPlace, LonLat, Route, Station } from "../api/types";
 import type { Endpoint, Which } from "../state";
 import { loadBasemapStyle } from "../lib/basemap";
 import { pm25Band } from "../lib/aqi";
@@ -51,6 +51,10 @@ interface RouteMapProps {
   onEndpointRemove: (which: Which) => void;
   onRouteSelect: (routeId: string) => void;
   onCancelPicking: () => void;
+  /** Indoor places offered in the panel (empty when not offered). */
+  indoor: IndoorPlace[];
+  focusedIndoorId: string | null;
+  onIndoorSelect: (id: string | null) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +185,24 @@ function stationMarkerElement(station: Station): HTMLButtonElement {
     `${station.name}: ${band ? `${band.label} air, ` : ""}PM2.5 ${formatPm25(station.pm25_ug_m3)}, measured ${formatTimeIST(station.observed_at_utc)} IST`,
   );
   if (station.pm25_ug_m3 === null) el.dataset.missing = "true";
+  return el;
+}
+
+/** A small pin for an indoor place: a dumbbell glyph, and the name when it's the one picked in the panel. */
+function indoorMarkerElement(place: IndoorPlace, focused: boolean): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "indoor-marker";
+  if (focused) el.dataset.focused = "true";
+  el.setAttribute("aria-label", `${place.name}, ${place.kind.toLowerCase()}`);
+  el.innerHTML =
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><g fill="currentColor"><rect x="1" y="7.5" width="2" height="5" rx="1"/><rect x="3.5" y="5" width="3" height="10" rx="1"/><rect x="13.5" y="5" width="3" height="10" rx="1"/><rect x="17" y="7.5" width="2" height="5" rx="1"/><rect x="6" y="9" width="8" height="2"/></g></svg>';
+  if (focused) {
+    const name = document.createElement("span");
+    name.className = "indoor-marker-name";
+    name.textContent = place.name;
+    el.append(name);
+  }
   return el;
 }
 
@@ -355,6 +377,27 @@ export default function RouteMap(props: RouteMapProps) {
     };
   }, [ready, stations]);
 
+  // Indoor places offered in the panel; the focused one is named and brought into view.
+  const { indoor, focusedIndoorId } = props;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const markers = indoor.map((place) => {
+      const focused = place.id === focusedIndoorId;
+      const el = indoorMarkerElement(place, focused);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        latest.current.onIndoorSelect(focused ? null : place.id);
+      });
+      return new Marker({ element: el, anchor: "center" }).setLngLat(place.coord).addTo(map);
+    });
+    const focusedPlace = indoor.find((p) => p.id === focusedIndoorId);
+    if (focusedPlace && !map.getBounds().contains(focusedPlace.coord)) {
+      map.easeTo({ center: focusedPlace.coord, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600 });
+    }
+    return () => markers.forEach((m) => m.remove());
+  }, [ready, indoor, focusedIndoorId]);
+
   // Draggable trip endpoints.
   useEffect(() => {
     const map = mapRef.current;
@@ -485,7 +528,7 @@ export default function RouteMap(props: RouteMapProps) {
           </button>
         </div>
       )}
-      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} />
+      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} indoor={props.indoor.length > 0} />
     </div>
   );
 }
@@ -595,7 +638,7 @@ const LEGEND_ROUTES: RouteRole[] = ["both", "fastest", "lower", "alternative"];
  * Explains every mark on the map in words, so colour and shape are never the
  * only cue. Route entries appear only for roles actually drawn right now.
  */
-function MapLegend({ roles }: { roles: Set<RouteRole> }) {
+function MapLegend({ roles, indoor }: { roles: Set<RouteRole>; indoor: boolean }) {
   return (
     <section className="map-legend" aria-label="Map legend">
       <ul>
@@ -615,6 +658,22 @@ function MapLegend({ roles }: { roles: Set<RouteRole> }) {
           </span>
           Air station reading (PM2.5)
         </li>
+        {indoor && (
+          <li>
+            <span className="legend-swatch legend-indoor" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="14" height="14">
+                <g fill="currentColor">
+                  <rect x="1" y="7.5" width="2" height="5" rx="1" />
+                  <rect x="3.5" y="5" width="3" height="10" rx="1" />
+                  <rect x="13.5" y="5" width="3" height="10" rx="1" />
+                  <rect x="17" y="7.5" width="2" height="5" rx="1" />
+                  <rect x="6" y="9" width="8" height="2" />
+                </g>
+              </svg>
+            </span>
+            Indoor place to exercise
+          </li>
+        )}
         <li>
           <span className="legend-swatch legend-zone" aria-hidden="true" />
           Area we cover

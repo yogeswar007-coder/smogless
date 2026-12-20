@@ -1,6 +1,12 @@
-schibsted-grotesk-wght.v2.woff2 (".v2" so browsers that cached the unmodified file fetch this one)
-  Schibsted Grotesk, variable weight 400-900, Latin subset (from Fontsource).
-  Licence: SIL Open Font License 1.1, see OFL-schibsted-grotesk.txt.
-  Modified by the BreathRoute team: the "tnum" feature now changes only the
-  ten digits, so colons, periods and commas keep their normal width when
-  tabular figures are on.
+anek-latin-wdth-wght.woff2
+  Anek Latin by Ek Type (Mumbai), variable width 75-125% and weight 100-800,
+  Latin subset (from Google Fonts). Used for headlines.
+  Licence: SIL Open Font License 1.1, see OFL-anek-latin.txt.
+
+mukta-400.woff2, mukta-500.woff2, mukta-600.woff2, mukta-700.woff2
+  Mukta by Girish Dalvi, Ek Type (Mumbai), Latin subset (from Google Fonts).
+  Used for body text and controls.
+  Licence: SIL Open Font License 1.1, see OFL-mukta.txt.
+
+Both families have Devanagari companions (Anek Devanagari, Mukta's own
+Devanagari), so a Hindi version can use the same type.

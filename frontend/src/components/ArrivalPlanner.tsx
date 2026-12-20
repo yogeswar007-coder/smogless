@@ -1,6 +1,11 @@
+/**
+ * "Need to arrive by a set time?": folded away under the answer. Pick a
+ * deadline and it names the departure and route, among everything that gets
+ * there in time, with the least smog (M2's arrival plans from /v1/compare).
+ */
 import { useState } from "react";
 import type { CompareResponse } from "../api/types";
-import { formatDose } from "../lib/exposure";
+import { routeRole } from "../lib/compare";
 import { formatDateIST, formatTimeIST } from "../lib/format";
 
 interface Props {
@@ -30,50 +35,73 @@ export default function ArrivalPlanner({ data, selectedSlot, selectedRouteId, on
   const score = slot < 0 ? null : data.options[slot]?.scores.find((item) => item.route_id === choice?.route_id);
   const usable = choice && slot >= 0 && data.routes.some((route) => route.route_id === choice.route_id);
   const selected = usable && slot === selectedSlot && choice.route_id === selectedRouteId;
+  const by = localTimeLabel(plan.arrival_deadline_utc, firstDeparture);
+
+  let routeName = "the route";
+  if (usable && data.routes.length > 1) {
+    const role = routeRole(choice.route_id, data.options[slot]);
+    routeName = role === "fastest" || role === "both" ? "the fastest route" : role === "lower" ? "the less polluted route" : "another route";
+  }
+
+  const latest = plan.latest_feasible;
+  let comparison: string | null = null;
+  if (usable && latest && plan.reduction_vs_latest_pct !== null) {
+    const latestTime = formatTimeIST(latest.departure_utc);
+    if (latest.departure_utc === choice.departure_utc && latest.route_id === choice.route_id) {
+      comparison = "It's also the latest you can leave and still make it.";
+    } else if (plan.similar_to_latest) {
+      comparison = `Leaving as late as ${latestTime} would mean about the same smog.`;
+    } else {
+      comparison = `That's ${Math.round(plan.reduction_vs_latest_pct)}% less smog than leaving as late as ${latestTime}.`;
+    }
+  }
 
   return (
-    <section className="arrival-planner" aria-label="Arrival deadline planner">
-      <div className="arrival-planner-control">
-        <label htmlFor="arrival-deadline">Arrive by <span>IST</span></label>
-        <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
-          {plans.map((item) => (
-            <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
-              {localTimeLabel(item.arrival_deadline_utc, firstDeparture)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="arrival-planner-result" aria-live="polite">
-        {usable ? (
-          <>
-            <p className="arrival-planner-title">Leave at {formatTimeIST(choice.departure_utc)}</p>
-            <p>Estimated arrival {localTimeLabel(choice.arrival_utc, firstDeparture)} · {formatDose(choice.dose_ug)} estimated inhaled PM2.5</p>
-            <p className="arrival-planner-detail">
-              Lowest estimated dose among {plan.scored_feasible_count} route and departure combinations that fit your deadline.
-              {score?.quality === "limited" && " Limited air-station coverage."}
-              {plan.scored_feasible_count < plan.feasible_count && " Some feasible combinations have no pollution estimate."}
-            </p>
-            {plan.reduction_vs_latest_pct !== null && plan.latest_feasible && (
-              <p className="arrival-planner-detail">
-                {plan.latest_feasible.departure_utc === choice.departure_utc && plan.latest_feasible.route_id === choice.route_id
-                  ? "This is also the latest scored departure that fits your deadline."
-                  : plan.similar_to_latest
-                  ? `Similar estimated dose to leaving at ${formatTimeIST(plan.latest_feasible.departure_utc)} on the latest scored route.`
-                  : `${plan.reduction_vs_latest_pct.toFixed(1)}% lower estimated dose than the latest scored departure (${formatTimeIST(plan.latest_feasible.departure_utc)}).`}
+    <details className="arrive-by">
+      <summary>Need to arrive by a set time?</summary>
+      <div className="arrive-by-body">
+        <label className="arrive-by-control" htmlFor="arrival-deadline">
+          Arrive by
+          <select id="arrival-deadline" value={deadline} onChange={(event) => setDeadline(event.target.value)}>
+            {plans.map((item) => (
+              <option key={item.arrival_deadline_utc} value={item.arrival_deadline_utc}>
+                {localTimeLabel(item.arrival_deadline_utc, firstDeparture)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="arrive-by-result" aria-live="polite">
+          {usable ? (
+            <>
+              <p className="arrive-by-answer">
+                <strong>Leave at {formatTimeIST(choice.departure_utc)}</strong> on {routeName}. You'd arrive about{" "}
+                {localTimeLabel(choice.arrival_utc, firstDeparture)}.
               </p>
-            )}
-            <button type="button" className="button button-secondary" aria-pressed={!!selected} onClick={() => onApply(slot, choice.route_id)}>
-              {selected ? "Plan selected" : "Use this plan"}
-            </button>
-          </>
-        ) : (
-          <p className="arrival-planner-detail">
-            {plan.reason === "no_feasible_departure"
-              ? "None of the available departures can arrive by this time. Choose a later deadline."
-              : "There is no usable pollution estimate for routes that can arrive by this time."}
-          </p>
-        )}
+              <p className="arrive-by-why">
+                {plan.scored_feasible_count > 1
+                  ? `Of every route and start time that gets you there by ${by}, this one means breathing the least smog.`
+                  : `It's the only way we could check that gets you there by ${by}.`}
+                {comparison && ` ${comparison}`}
+              </p>
+              {(score?.quality === "limited" || plan.scored_feasible_count < plan.feasible_count) && (
+                <p className="arrive-by-note">
+                  {score?.quality === "limited" && "Rough estimate: there are few air stations near this route. "}
+                  {plan.scored_feasible_count < plan.feasible_count && "Some ways of getting there had no pollution estimate."}
+                </p>
+              )}
+              <button type="button" className="button button-secondary" aria-pressed={!!selected} onClick={() => onApply(slot, choice.route_id)}>
+                {selected ? "Showing this plan" : "Use this plan"}
+              </button>
+            </>
+          ) : (
+            <p className="arrive-by-why">
+              {plan.reason === "no_feasible_departure"
+                ? `None of these start times gets you there by ${by}. Choose a later time.`
+                : `There's no usable pollution estimate for the routes that get you there by ${by}.`}
+            </p>
+          )}
+        </div>
       </div>
-    </section>
+    </details>
   );
 }

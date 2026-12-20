@@ -43,6 +43,26 @@ button {
   color: inherit;
 }
 
+/* One look for every dropdown: a control like the others, with a drawn chevron. */
+select {
+  min-height: 44px;
+  padding: 0 36px 0 var(--s3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2316202c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+}
+
+select:hover {
+  border-color: var(--ink-muted);
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -94,6 +114,19 @@ button {
   align-items: center;
   gap: var(--s4);
   min-width: 0;
+}
+
+/* Headlines and the big numbers people scan for share the display face. */
+.wordmark h1,
+.trip-heading,
+.decision-headline,
+.route-option-time,
+.time-strip-title,
+.exposure-title,
+.about-title,
+.section-title {
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
 }
 
 .wordmark h1 {
@@ -207,7 +240,10 @@ button {
   padding: 0 var(--s4);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
+  color: var(--ink);
   font-weight: 650;
+  /* Links styled as buttons: no underline, and never the browser's visited purple. */
+  text-decoration: none;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
 }

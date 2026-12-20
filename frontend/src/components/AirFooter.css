@@ -40,17 +40,65 @@
   cursor: pointer;
 }
 
+.air-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+}
+
+/* The forecast check: a quiet disclosure, the answer in one sentence first. */
 .forecast-scorecard {
   width: 100%;
-  padding: var(--s3);
-  background: var(--surface-raised);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-card);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
-.forecast-scorecard summary { font-weight: 700; color: var(--ink); cursor: pointer; }
-.forecast-scorecard p { margin-top: var(--s2); }
-.forecast-scorecard table { width: 100%; border-collapse: collapse; margin-top: var(--s2); text-align: right; }
-.forecast-scorecard th, .forecast-scorecard td { padding: 4px; border-bottom: 1px solid var(--rule); }
+
+.forecast-scorecard summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scorecard-body {
+  display: grid;
+  gap: var(--s3);
+  padding-bottom: var(--s4);
+}
+
+.scorecard-answer {
+  color: var(--ink);
+}
+
+.scorecard-meta {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+
+.scorecard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.scorecard-table th,
+.scorecard-table td {
+  padding: 6px var(--s2);
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+}
+
+.scorecard-table th:first-child {
+  text-align: left;
+}
+
+.scorecard-table thead th {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
 
 /* ---------- Dialog: the one place with a shadow ---------- */
 

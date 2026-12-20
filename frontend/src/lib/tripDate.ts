@@ -10,7 +10,7 @@
  * wholly ahead of the anchor and inside the forecast.
  */
 import type { DataMode } from "../api/types";
-import { isoDateIST } from "./format";
+import { formatTimeIST, isoDateIST } from "./format";
 
 const FIRST_DEPARTURE_UTC = { h: 0, m: 30 }; // 06:00 IST
 const WINDOW_MIN = 210; // 06:00 to 09:30
@@ -57,4 +57,53 @@ export function morningLabel(departureUtc: string, now: Date = new Date()): stri
   return new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(
     new Date(departureUtc),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Live start times: "Leaving [Tomorrow] from [06:00]"
+// ---------------------------------------------------------------------------
+
+const HALF_HOUR_MS = 30 * 60_000;
+
+export interface WindowDay {
+  /** YYYY-MM-DD in IST */
+  date: string;
+  /** "Today", "Tomorrow" or "Mon, 22 Dec" */
+  label: string;
+  /** "06:00", "06:30"… in IST */
+  times: string[];
+}
+
+/** "Today", "Tomorrow" or "Mon, 22 Dec" for a YYYY-MM-DD date in IST. */
+export function dayLabel(dateLocal: string, now: Date = new Date()): string {
+  const noonIst = `${dateLocal}T06:30:00Z`;
+  const label = morningLabel(noonIst, now);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/**
+ * The days and half-hour start times a live comparison can begin at: from the
+ * first half hour at or after `earliest` up to `latest` (both UTC ms). IST is
+ * UTC+5:30, so UTC half hours are IST half hours too. With no forecast end
+ * known, two days ahead.
+ */
+export function windowChoices(earliest: number, latest: number | null, now: Date = new Date()): WindowDay[] {
+  const last = latest ?? earliest + 2 * DAY_MS;
+  const days: WindowDay[] = [];
+  for (let t = Math.ceil(earliest / HALF_HOUR_MS) * HALF_HOUR_MS; t <= last; t += HALF_HOUR_MS) {
+    const iso = new Date(t).toISOString();
+    const date = isoDateIST(iso);
+    let day = days[days.length - 1];
+    if (!day || day.date !== date) {
+      day = { date, label: dayLabel(date, now), times: [] };
+      days.push(day);
+    }
+    day.times.push(formatTimeIST(iso));
+  }
+  return days;
+}
+
+/** The first half hour at or after a UTC instant, for a default start time. */
+export function nextHalfHour(ms: number): number {
+  return Math.ceil(ms / HALF_HOUR_MS) * HALF_HOUR_MS;
 }

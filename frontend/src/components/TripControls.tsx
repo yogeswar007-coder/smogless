@@ -11,6 +11,7 @@ import type { Endpoint, Which } from "../state";
 import { ApiError, searchPlaces } from "../api/client";
 import { haversineM, insideBBox, type BBox } from "../lib/geo";
 import { distinctPlaces, matchingLandmarks, placeLabel } from "../lib/places";
+import { windowChoices } from "../lib/tripDate";
 
 interface TripControlsProps {
   landmarks: Landmark[];
@@ -24,8 +25,12 @@ interface TripControlsProps {
   showIntro: boolean;
   /** Show a one-line summary instead of the form, so results sit above the fold. */
   collapsed: boolean;
-  /** Clears both pins and the results, and opens an empty form. */
+  /** Back to the form with the trip still filled in. */
   onChangeTrip: () => void;
+  /** Live data only: when the eight compared start times begin. Null hides the row. */
+  when: WhenChoice | null;
+  /** "Tomorrow, 06:00" on the collapsed trip card; null when there is no choice to show. */
+  whenLabel: string | null;
   demoTrip: { start: Landmark; end: Landmark; mode: Mode } | null;
   onDemoTrip: () => void;
   onPick: (which: Which | null) => void;
@@ -42,6 +47,56 @@ interface TripControlsProps {
   onClearTrip: () => void;
   onMode: (mode: Mode) => void;
   onCompare: () => void;
+}
+
+export interface WhenChoice {
+  /** "YYYY-MM-DDTHH:MM" in IST */
+  value: string;
+  /** UTC ms bounds from the latest reading and the forecast */
+  earliest: number;
+  latest: number | null;
+  onChange: (value: string) => void;
+}
+
+/**
+ * "Leaving [Tomorrow] from [06:00]": a ride app's pickup time. The eight
+ * compared departures start here, every 30 minutes.
+ */
+function WhenField({ when }: { when: WhenChoice }) {
+  const days = windowChoices(when.earliest, when.latest);
+  const date = when.value.slice(0, 10);
+  const time = when.value.slice(11, 16);
+  const day = days.find((d) => d.date === date) ?? days[0];
+  if (!day) return null;
+  // A start time from a shared link may be off the half hour: keep it choosable.
+  const times = day.date === date && !day.times.includes(time) ? [time, ...day.times].sort() : day.times;
+  const chosen = day.date === date ? time : times[0]!;
+  const pickDay = (next: string) => {
+    const target = days.find((d) => d.date === next)!;
+    when.onChange(`${next}T${target.times.includes(chosen) ? chosen : target.times[0]}`);
+  };
+  return (
+    <div className="when-field" role="group" aria-labelledby="when-label">
+      <span id="when-label" className="when-label">
+        Leaving
+      </span>
+      <select aria-label="Leaving day" value={day.date} onChange={(e) => pickDay(e.target.value)}>
+        {days.map((d) => (
+          <option key={d.date} value={d.date}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+      <span className="when-from">from</span>
+      <select aria-label="Leaving time" value={chosen} onChange={(e) => when.onChange(`${day.date}T${e.target.value}`)}>
+        {times.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 const MODE_NAME: Record<Mode, string> = { walk: "Walk", run: "Run", cycle: "Cycle" };
@@ -404,7 +459,7 @@ export default function TripControls(props: TripControlsProps) {
           type="button"
           className="trip-card"
           onClick={props.onChangeTrip}
-          aria-label={`Change trip: ${from} to ${to}, ${MODE_VERB[mode]}`}
+          aria-label={`Change trip: ${from} to ${to}, ${MODE_VERB[mode]}${props.whenLabel ? `, ${props.whenLabel}` : ""}`}
         >
           <span className="trip-card-back" aria-hidden="true">
             <BackIcon />
@@ -417,7 +472,10 @@ export default function TripControls(props: TripControlsProps) {
               <span className="trip-card-name">{to}</span>
             </span>
           </span>
-          <span className="trip-card-mode">{MODE_GERUND[mode]}</span>
+          <span className="trip-card-meta">
+            <span className="trip-card-mode">{MODE_GERUND[mode]}</span>
+            {props.whenLabel && <span className="trip-card-when">{props.whenLabel}</span>}
+          </span>
         </button>
       </section>
     );
@@ -498,6 +556,8 @@ export default function TripControls(props: TripControlsProps) {
           ))}
         </div>
       </fieldset>
+
+      {props.when && <WhenField when={props.when} />}
 
       <div className="trip-actions">
         <button

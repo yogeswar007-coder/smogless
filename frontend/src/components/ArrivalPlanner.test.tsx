@@ -14,7 +14,7 @@ describe("arrival deadline planner", () => {
     const html = renderToStaticMarkup(<ArrivalPlanner data={data} selectedSlot={0} selectedRouteId={null} onApply={() => {}} />);
     expect(html).toContain("Arrive by");
     expect(html).toContain("Use this plan");
-    expect(html).toContain("Lowest estimated dose among");
+    expect(html).toContain("this one means breathing the least smog");
   });
 
   it("explains missing estimates and offers no apply action", () => {

@@ -69,11 +69,14 @@ What the unit tests pin down:
 src/api/        types.ts (the contract), client.ts (HTTP, fixtures, normalizing M3's context)
 src/config/     pilot.ts: places, default demo trip and mode notes the frontend owns
 src/lib/        pure logic with tests: compare (wording), exposure (dose formula, data quality, chart ticks),
-                aqi (CPCB bands), sun (daylight), places (search labels), tripDate, tripLink, geo, format
-src/components/ RouteMap, TripControls, RouteComparison (answer), TimeStrip (when to leave),
-                RouteOptions (route cards), ExposureDetails ("The numbers for this route": dose chart,
-                formula, station distance, data quality, MAE/RMSE), AirFooter (today's air + "How we estimate"
-                dialog), AirBand, Winter (decoration only: snowfall + switch, header lights, the
+                aqi (CPCB bands), sun (daylight), places (search labels), tripDate (incl. live start times), tripLink, geo, format
+src/components/ RouteMap, TripControls (places, Walk/Run, "Leaving [day] from [time]"), RouteComparison
+                (answer first: headline, route cards, then the rest), TimeStrip (when to leave),
+                RouteOptions (route cards), ArrivalPlanner ("Need to arrive by a set time?"), IndoorPlaces
+                (gyms and indoor sports near the start when every route is Poor air; Amazon Location),
+                ExposureDetails ("What this means for you": dose chart, formula, station distance, data
+                quality, MAE/RMSE), AirFooter (today's air, forecast check, "How we estimate" dialog,
+                sample/live data switch), ForecastScorecard, AirBand, Winter (decoration only: snowfall + switch, header lights, the
                 masked-snowman scene, map frost, loading snowman)
 src/fixtures/   synthetic payloads, clearly labelled. Two trips (India Gate to Lodhi Garden, Khan Market to
                 Safdarjung's Tomb) with real OSM routes and the router's own walking times; running is the
