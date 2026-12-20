@@ -32,32 +32,86 @@ const HAZE = {
   labelHalo: "#F5F8FB",
 };
 
-/** Paint overrides keyed by positron layer id. */
-const PAINT: Record<string, Record<string, unknown>> = {
-  background: { "background-color": HAZE.land },
-  park: { "fill-color": HAZE.park },
-  landcover_wood: { "fill-color": HAZE.wood },
-  landuse_residential: { "fill-color": HAZE.residential },
-  water: { "fill-color": HAZE.water },
-  waterway: { "line-color": HAZE.water },
-  building: { "fill-color": HAZE.building, "fill-outline-color": HAZE.buildingEdge },
-  highway_path: { "line-color": HAZE.path },
-  highway_minor: { "line-color": HAZE.roadMinor },
-  highway_major_casing: { "line-color": HAZE.roadCasing },
-  highway_major_inner: { "line-color": HAZE.roadMajor },
-  highway_major_subtle: { "line-color": HAZE.roadCasing },
-  highway_motorway_casing: { "line-color": HAZE.roadCasing },
-  highway_motorway_inner: { "line-color": HAZE.roadMajor },
-  highway_motorway_subtle: { "line-color": HAZE.roadCasing },
-  railway: { "line-color": HAZE.rail },
-  railway_transit: { "line-color": HAZE.rail },
-  railway_service: { "line-color": HAZE.rail },
-  // Airport runways render as bright white bars in positron; fold them into the land.
-  "aeroway-runway": { "line-color": HAZE.building },
-  "aeroway-runway-casing": { "line-color": HAZE.building },
-  "aeroway-taxiway": { "line-color": HAZE.building },
-  "aeroway-area": { "fill-color": HAZE.residential },
+/**
+ * The same city on a December night: deep navy land, roads as faint
+ * lamplit lines, parks a dark pine. Route lines and fairy lights glow on it.
+ */
+const NIGHT: typeof HAZE = {
+  land: "#0E1A2B",
+  residential: "#112034",
+  park: "#12352F",
+  wood: "#113029",
+  water: "#173A5C",
+  building: "#16263B",
+  buildingEdge: "#1F3350",
+  roadMinor: "#1D2E47",
+  roadMajor: "#2A4062",
+  roadCasing: "#223653",
+  path: "#18283F",
+  rail: "#263A55",
+  label: "#8EA2BC",
+  labelHalo: "#0E1A2B",
 };
+
+export type Theme = "night" | "dawn";
+
+/** Paint overrides keyed by positron layer id. */
+function paintFor(p: typeof HAZE): Record<string, Record<string, unknown>> {
+  return {
+    background: { "background-color": p.land },
+    park: { "fill-color": p.park },
+    landcover_wood: { "fill-color": p.wood },
+    landuse_residential: { "fill-color": p.residential },
+    water: { "fill-color": p.water },
+    waterway: { "line-color": p.water },
+    building: { "fill-color": p.building, "fill-outline-color": p.buildingEdge },
+    highway_path: { "line-color": p.path },
+    highway_minor: { "line-color": p.roadMinor },
+    highway_major_casing: { "line-color": p.roadCasing },
+    highway_major_inner: { "line-color": p.roadMajor },
+    highway_major_subtle: { "line-color": p.roadCasing },
+    highway_motorway_casing: { "line-color": p.roadCasing },
+    highway_motorway_inner: { "line-color": p.roadMajor },
+    highway_motorway_subtle: { "line-color": p.roadCasing },
+    railway: { "line-color": p.rail },
+    railway_transit: { "line-color": p.rail },
+    railway_service: { "line-color": p.rail },
+    // Airport runways render as bright white bars in positron; fold them into the land.
+    "aeroway-runway": { "line-color": p.building },
+    "aeroway-runway-casing": { "line-color": p.building },
+    "aeroway-taxiway": { "line-color": p.building },
+    "aeroway-area": { "fill-color": p.residential },
+    // Tunnels, bridges and piers keep positron's light greys unless named here.
+    tunnel_motorway_casing: { "line-color": p.roadCasing },
+    tunnel_motorway_inner: { "line-color": p.roadMajor },
+    highway_motorway_bridge_casing: { "line-color": p.roadCasing },
+    highway_motorway_bridge_inner: { "line-color": p.roadMajor },
+    road_area_pier: { "fill-color": p.land },
+    road_pier: { "line-color": p.land },
+  };
+}
+
+const PAINT = paintFor(HAZE);
+
+/**
+ * Every paint property to set for a theme, as [layer id, property, value].
+ * Applied to the live map, so switching theme keeps the route layers.
+ */
+export function themePaint(layers: { id: string; type: string }[], theme: Theme): [string, string, unknown][] {
+  const p = theme === "night" ? NIGHT : HAZE;
+  const named = paintFor(p);
+  const out: [string, string, unknown][] = [];
+  for (const layer of layers) {
+    const override = named[layer.id];
+    if (override) {
+      for (const [k, v] of Object.entries(override)) out.push([layer.id, k, v]);
+    } else if (layer.type === "symbol") {
+      out.push([layer.id, "text-color", p.label], [layer.id, "text-halo-color", p.labelHalo]);
+    }
+  }
+  return out;
+}
+
 
 /** Layers that add noise at city scale and never help pick a route. */
 const HIDDEN = new Set([

@@ -12,6 +12,7 @@
  */
 import "./Winter.css";
 import { useEffect, useRef, useState } from "react";
+import type { Theme } from "../lib/basemap";
 
 const SNOW_KEY = "breathroute-snow";
 
@@ -49,6 +50,62 @@ function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Night or dawn
+// ---------------------------------------------------------------------------
+
+const THEME_KEY = "breathroute-theme";
+
+/** Dawn (default, the light look) or night, remembered on this device. */
+export function useTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return window.localStorage.getItem(THEME_KEY) === "night" ? "night" : "dawn";
+    } catch {
+      return "dawn";
+    }
+  });
+  // On the page root too, so the body's text colour and background follow.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  function set(next: Theme) {
+    setTheme(next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Private mode: the choice just isn't remembered.
+    }
+  }
+  return [theme, set];
+}
+
+/** The header switch between a December night and a frosty dawn. */
+export function ThemeToggle({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
+  const night = theme === "night";
+  return (
+    <button
+      type="button"
+      className="snow-toggle theme-toggle"
+      aria-pressed={night}
+      title={night ? "Switch to dawn" : "Switch to night"}
+      onClick={() => onChange(night ? "dawn" : "night")}
+    >
+      {night ? (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" />
+          <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" />
+        </svg>
+      )}
+      <span className="visually-hidden">Night theme</span>
+    </button>
+  );
 }
 
 // ---------------------------------------------------------------------------

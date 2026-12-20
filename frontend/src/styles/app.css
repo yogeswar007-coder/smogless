@@ -59,6 +59,10 @@ select {
   cursor: pointer;
 }
 
+[data-theme="night"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23eef3fa' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
 select:hover {
   border-color: var(--ink-muted);
 }
@@ -249,12 +253,12 @@ select:hover {
 }
 
 .button-primary {
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 .button-primary:hover {
-  background: #2c3746;
+  background: var(--primary-bg-hover);
 }
 
 .button-secondary {
@@ -381,4 +385,43 @@ select:hover {
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--ink-muted);
+}
+
+/* ---------- Night: the few light-only colours, re-picked for the dark panel ---------- */
+
+[data-theme="night"] .time-cell[data-light="day"]:hover {
+  background: #2a3e5c;
+}
+
+[data-theme="night"] .time-strip-sunrise-label {
+  color: var(--caution);
+}
+
+[data-theme="night"] .endpoint-field[data-picking],
+[data-theme="night"] .place-option[aria-selected="true"] {
+  background: #213453;
+}
+
+[data-theme="night"] .skeleton-strip > span:nth-child(-n + 2) {
+  background: #2a3b57;
+}
+
+[data-theme="night"] .skeleton-strip > span:nth-child(3) {
+  background: #24344e;
+}
+
+[data-theme="night"] .maplibregl-ctrl-attrib {
+  background: rgb(18 30 49 / 0.88) !important;
+}
+
+[data-theme="night"] .maplibregl-ctrl-group {
+  background: var(--surface-raised);
+}
+
+[data-theme="night"] .maplibregl-ctrl-group button + button {
+  border-top-color: var(--rule);
+}
+
+[data-theme="night"] .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(1.4);
 }

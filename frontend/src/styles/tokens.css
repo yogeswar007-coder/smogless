@@ -108,3 +108,43 @@
   /* The panel is where decisions happen; it takes a real share of the screen. */
   --panel-w: clamp(440px, 38vw, 600px);
 }
+
+/* Buttons that start something: night ink by day, fairy-light gold by night. */
+:root {
+  --primary-bg: var(--ink);
+  --primary-bg-hover: #2c3746;
+  --primary-ink: #f6f8fa;
+  --link: #1f63c6;          /* 5.6:1 on frost */
+  --indoor-path: #2f80ed;   /* paths to indoor places, map and list */
+  --float-shadow: 0 18px 48px rgb(22 32 44 / 0.18), 0 2px 6px rgb(22 32 44 / 0.08);
+}
+
+/*
+ * Night: the same system after dark, for a Christmas-week evening. Surfaces
+ * are deep winter navy; text pairs are re-checked for 4.5:1 on --surface.
+ */
+[data-theme="night"] {
+  color-scheme: dark;
+  --haze: #0b1424;
+  --surface: #121e31;
+  --surface-raised: #1a2840;
+  --rule: #2a3b57;
+  --rule-strong: #46597a;
+  --ink: #eef3fa;           /* 15.2:1 on surface */
+  --ink-muted: #a8b6c9;     /* 8.1:1 */
+  --fastest: #7fb0ff;
+  --lower-dose: #3ccfae;
+  --lower-dose-ink: #63dfc2;/* 9.6:1 */
+  --alternative: #8a97aa;
+  --caution: #f2c46d;       /* 10.4:1 */
+  --caution-tint: #33291a;
+  --danger: #ff9a8f;
+  --focus: #8ab8ff;
+  --sky-day: #22344f;
+  --primary-bg: #ffd166;    /* the fairy-light gold */
+  --primary-bg-hover: #ffdd8a;
+  --primary-ink: #16202c;   /* 12.1:1 on gold */
+  --link: #8ab8ff;          /* 7.9:1 */
+  --indoor-path: #4da3ff;
+  --float-shadow: 0 18px 48px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+}

@@ -33,7 +33,7 @@ import { morningLabel } from "../lib/tripDate";
 import ExposureDetails from "./ExposureDetails";
 import ArrivalPlanner from "./ArrivalPlanner";
 import RouteOptions from "./RouteOptions";
-import IndoorPlaces, { type IndoorState } from "./IndoorPlaces";
+import IndoorPlaces, { type IndoorState, type IndoorTrip } from "./IndoorPlaces";
 import { pm25Band } from "../lib/aqi";
 import { SnowmanBuilding } from "./Winter";
 import TimeStrip from "./TimeStrip";
@@ -54,8 +54,10 @@ interface RouteComparisonProps {
   /** Start of the trip, for indoor places nearby. */
   start: LonLat | null;
   indoor: IndoorState | null;
-  focusedIndoorId: string | null;
-  onFocusIndoor: (id: string | null) => void;
+  /** Indoor places whose path is shown, and those paths once loaded. */
+  selectedIndoor: string[];
+  indoorTrips: Record<string, IndoorTrip>;
+  onToggleIndoor: (id: string) => void;
   onSlot: (slot: number) => void;
   onSelectRoute: (routeId: string) => void;
   onRetry: () => void;
@@ -313,8 +315,11 @@ export default function RouteComparison(props: RouteComparisonProps) {
           state={props.indoor}
           start={props.start}
           band={indoorBand}
-          focusedId={props.focusedIndoorId}
-          onFocus={props.onFocusIndoor}
+          selectedIds={props.selectedIndoor}
+          trips={props.indoorTrips}
+          slot={slot}
+          mode={props.mode}
+          onToggle={props.onToggleIndoor}
         />
       )}
 

@@ -443,3 +443,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.legend-line[data-role="indoor"] {
+  border-top: 4px dashed var(--indoor-path);
+}
+
+.indoor-marker[aria-pressed="true"] {
+  border-color: var(--indoor-path);
+  background: var(--indoor-path);
+  color: #fff;
+  z-index: 3;
+}

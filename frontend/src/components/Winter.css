@@ -239,3 +239,13 @@
 .app-panel > * {
   flex-shrink: 0;
 }
+
+/* The moon/sun switch is never "off": keep it at full strength. */
+.theme-toggle[aria-pressed="false"] {
+  color: #fff;
+}
+
+/* At night the map's rim is a cold blue breath, not white frost. */
+[data-theme="night"] .frost {
+  box-shadow: inset 0 0 18px 2px rgb(120 160 220 / 0.22);
+}

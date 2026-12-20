@@ -14,10 +14,11 @@ import { BUNDLED_DEMO_LINK, parseTripLink, resolvePlace, tripLinkSearch } from "
 import RouteMap from "./components/RouteMap";
 import TripControls, { endpointName } from "./components/TripControls";
 import RouteComparison from "./components/RouteComparison";
-import { nearestIndoor, type IndoorState } from "./components/IndoorPlaces";
+import { nearestIndoor, type IndoorState, type IndoorTrip } from "./components/IndoorPlaces";
+import { indoorTripSummary } from "./lib/indoorTrip";
 import { POOR_PM25, cleanestMeanAt } from "./lib/compare";
 import AirFooter from "./components/AirFooter";
-import { Frost, Lights, SnowToggle, Snowfall, WinterScene, useSnowSetting } from "./components/Winter";
+import { Frost, Lights, SnowToggle, Snowfall, ThemeToggle, WinterScene, useSnowSetting, useTheme } from "./components/Winter";
 
 // ---------------------------------------------------------------------------
 // Small pieces only the shell uses
@@ -93,6 +94,7 @@ export default function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [windowStart, setWindowStart] = useState(() => new URLSearchParams(window.location.search).get("window") ?? "");
   const [snow, setSnow] = useSnowSetting();
+  const [theme, setTheme] = useTheme();
   /** False until the shared link has been applied, so we don't overwrite it first. */
   const linkApplied = useRef(false);
   /** Departure time from the link, applied once results arrive. */
@@ -293,14 +295,16 @@ export default function App() {
    * chosen time is Poor air or worse (the panel then offers them).
    */
   const [indoor, setIndoor] = useState<IndoorState | null>(null);
-  const [focusedIndoorId, setFocusedIndoorId] = useState<string | null>(null);
+  /** Places whose path from the start is drawn, in the order they were picked. */
+  const [selectedIndoor, setSelectedIndoor] = useState<string[]>([]);
+  const [indoorTrips, setIndoorTrips] = useState<Record<string, IndoorTrip>>({});
   const readyData = state.compare.status === "ready" ? state.compare.data : null;
   const cleanestNow = readyData ? cleanestMeanAt(readyData, state.slot) : null;
   // Sample data has no backend to search places, so the section stays hidden there.
   const indoorWanted = !usingFixtures && cleanestNow !== null && cleanestNow >= POOR_PM25 && !!state.start;
   const startCoord = state.start?.coord ?? null;
   useEffect(() => {
-    setFocusedIndoorId(null);
+    setSelectedIndoor([]);
     if (!indoorWanted || !startCoord) {
       setIndoor(null);
       return;
@@ -318,6 +322,57 @@ export default function App() {
   const indoorOnMap = useMemo(
     () => (indoor?.status === "ready" && startCoord ? nearestIndoor(indoor.places, startCoord) : []),
     [indoor, startCoord],
+  );
+
+  // A new comparison (new trip, mode or time window) makes old paths stale.
+  useEffect(() => {
+    setSelectedIndoor([]);
+    setIndoorTrips({});
+  }, [readyData]);
+
+  /**
+   * Show or hide the path from the start to an indoor place. The path comes
+   * from /v1/compare with the main comparison's date, start times and mode,
+   * so its numbers follow the time strip. Fetched once per place.
+   */
+  const toggleIndoor = (id: string) => {
+    if (selectedIndoor.includes(id)) {
+      setSelectedIndoor((ids) => ids.filter((x) => x !== id));
+      return;
+    }
+    setSelectedIndoor((ids) => [...ids, id]);
+    const place = indoorOnMap.find((p) => p.id === id);
+    const known = indoorTrips[id];
+    if (!place || !startCoord || !readyData || !context || (known && known.status !== "error")) return;
+    const first = readyData.options[0]?.departure_utc;
+    if (!first) return;
+    setIndoorTrips((trips) => ({ ...trips, [id]: { status: "loading" } }));
+    compare({
+      start: startCoord,
+      end: place.coord,
+      mode: state.mode,
+      date_local: isoDateIST(first),
+      data_mode: context.data_mode,
+      ...(context.data_mode === "live" ? { start_time_local: formatTimeIST(first) } : {}),
+      ...(context.data_mode === "recorded" && context.replay ? { replay_id: context.replay.replay_id } : {}),
+    })
+      .then((data) => setIndoorTrips((trips) => ({ ...trips, [id]: { status: "ready", data } })))
+      .catch((err: unknown) =>
+        setIndoorTrips((trips) => ({
+          ...trips,
+          [id]: { status: "error", kind: err instanceof ApiError ? err.kind : "unknown" },
+        })),
+      );
+  };
+  // Paths ready to draw, in pick order; memoised so the map isn't redrawn every render.
+  const indoorPaths = useMemo(
+    () =>
+      selectedIndoor.flatMap((id) => {
+        const trip = indoorTrips[id];
+        const summary = trip?.status === "ready" ? indoorTripSummary(trip.data, state.slot) : null;
+        return summary ? [{ id, coords: summary.coords }] : [];
+      }),
+    [selectedIndoor, indoorTrips, state.slot],
   );
 
   /** An address from search: keep its name so the panel and share text say "Hauz Khas Village", not "Dropped pin". */
@@ -402,8 +457,31 @@ export default function App() {
 
   const showIntro = !state.start && !state.end && state.compare.status === "idle";
 
+  const comparison = context ? (
+    <RouteComparison
+      compare={state.compare}
+      slot={state.slot}
+      selectedRouteId={state.selectedRouteId}
+      onSlot={(slot) => dispatch({ type: "slot_set", slot })}
+      canUseDemo={!!demoTrip && !onDemoTrip}
+      canUseBundledDemo={!usingFixtures}
+      mode={state.mode}
+      tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
+      validation={context.validation}
+      center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
+      onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
+      onRetry={compareCurrent}
+      start={state.start?.coord ?? null}
+      indoor={indoor}
+      selectedIndoor={selectedIndoor}
+      indoorTrips={indoorTrips}
+      onToggleIndoor={toggleIndoor}
+      onDemoTrip={runDemoTrip}
+    />
+  ) : null;
+
   return (
-    <div className="app">
+    <div className="app" data-theme={theme}>
       <header className="app-header">
         <div className="wordmark">
           <h1>
@@ -417,6 +495,7 @@ export default function App() {
           <p>Breathe less smog on your morning walk, run or ride.</p>
         </div>
         <DataBadge context={state.context} />
+        <ThemeToggle theme={theme} onChange={setTheme} />
         <SnowToggle on={snow} onChange={setSnow} />
         <Lights />
       </header>
@@ -490,25 +569,7 @@ export default function App() {
               when={live ? { value: activeWindow, earliest, latest, onChange: setWindowStart } : null}
               whenLabel={live ? `${dayLabel(activeWindow.slice(0, 10))}, ${activeWindow.slice(11, 16)}` : null}
             />
-            <RouteComparison
-              compare={state.compare}
-              slot={state.slot}
-              selectedRouteId={state.selectedRouteId}
-              onSlot={(slot) => dispatch({ type: "slot_set", slot })}
-              canUseDemo={!!demoTrip && !onDemoTrip}
-              canUseBundledDemo={!usingFixtures}
-              mode={state.mode}
-              tripName={`${endpointName(state.start, context.landmarks)} to ${endpointName(state.end, context.landmarks)}`}
-              validation={context.validation}
-              center={[(context.pilot.bbox[0] + context.pilot.bbox[2]) / 2, (context.pilot.bbox[1] + context.pilot.bbox[3]) / 2]}
-              onSelectRoute={(routeId) => dispatch({ type: "route_selected", routeId })}
-              onRetry={compareCurrent}
-              start={state.start?.coord ?? null}
-              indoor={indoor}
-              focusedIndoorId={focusedIndoorId}
-              onFocusIndoor={setFocusedIndoorId}
-              onDemoTrip={runDemoTrip}
-            />
+            {comparison}
             <AirFooter context={context} results={results} />
           </>
         )}
@@ -520,6 +581,7 @@ export default function App() {
           <MapBoundary>
             <RouteMap
               bbox={context.pilot.bbox}
+              theme={theme}
               pilotName={context.pilot.name}
               stations={context.stations}
               start={state.start}
@@ -534,8 +596,9 @@ export default function App() {
               onRouteSelect={(routeId) => dispatch({ type: "route_selected", routeId })}
               onCancelPicking={() => dispatch({ type: "picking_set", which: null })}
               indoor={indoorOnMap}
-              focusedIndoorId={focusedIndoorId}
-              onIndoorSelect={setFocusedIndoorId}
+              selectedIndoor={selectedIndoor}
+              indoorPaths={indoorPaths}
+              onIndoorSelect={toggleIndoor}
             />
           </MapBoundary>
         )}

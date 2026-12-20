@@ -76,7 +76,7 @@ src/components/ RouteMap, TripControls (places, Walk/Run, "Leaving [day] from [t
                 (gyms and indoor sports near the start when every route is Poor air; Amazon Location),
                 ExposureDetails ("What this means for you": dose chart, formula, station distance, data
                 quality, MAE/RMSE), AirFooter (today's air, forecast check, "How we estimate" dialog,
-                sample/live data switch), ForecastScorecard, AirBand, Winter (decoration only: snowfall + switch, header lights, the
+                sample/live data switch), ForecastScorecard, AirBand, Winter (decoration only: snowfall + switch, the night/dawn theme switch, header lights, the
                 masked-snowman scene, map frost, loading snowman)
 src/fixtures/   synthetic payloads, clearly labelled. Two trips (India Gate to Lodhi Garden, Khan Market to
                 Safdarjung's Tomb) with real OSM routes and the router's own walking times; running is the

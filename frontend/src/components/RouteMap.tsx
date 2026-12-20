@@ -16,7 +16,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./RouteMap.css";
 import type { DepartureOption, IndoorPlace, LonLat, Route, Station } from "../api/types";
 import type { Endpoint, Which } from "../state";
-import { loadBasemapStyle } from "../lib/basemap";
+import { loadBasemapStyle, themePaint, type Theme } from "../lib/basemap";
 import { pm25Band } from "../lib/aqi";
 import { formatDateIST, formatPm25, formatTimeIST } from "../lib/format";
 import { boundsOf, haversineM, type BBox } from "../lib/geo";
@@ -25,18 +25,36 @@ import { ROLE_LABEL, formatMinutes, routeRole, type RouteRole } from "../lib/com
 setWorkerUrl(maplibreWorkerUrl);
 
 // Colours mirror tokens.css; MapLibre paint properties need literal values.
-const COLOR = {
-  fastest: "#1F4E9C",
-  lower: "#00826F",
-  alternative: "#76808D",
-  lights: "#FFD166",
-  casing: "#FFFFFF",
-  maskFill: "#E9ECEF",
-  maskEdge: "#5A6472",
-};
+/** Overlay colours for each theme; the basemap has its own (lib/basemap). */
+const PALETTE = {
+  dawn: {
+    fastest: "#1F4E9C",
+    lower: "#00826F",
+    alternative: "#76808D",
+    lights: "#FFD166",
+    indoorPath: "#2F80ED",
+    casing: "#FFFFFF",
+    maskFill: "#E9ECEF",
+    maskEdge: "#5A6472",
+  },
+  // At night the lines brighten and the casing turns dark, so they glow on navy.
+  night: {
+    fastest: "#7FB0FF",
+    lower: "#3CCFAE",
+    alternative: "#8A97AA",
+    lights: "#FFD166",
+    indoorPath: "#4DA3FF",
+    casing: "#0B1424",
+    maskFill: "#050A14",
+    maskEdge: "#46597A",
+  },
+} satisfies Record<Theme, Record<string, string>>;
+
+type Palette = (typeof PALETTE)["dawn"];
 
 interface RouteMapProps {
   bbox: BBox;
+  theme: Theme;
   pilotName: string;
   stations: Station[];
   start: Endpoint | null;
@@ -53,8 +71,10 @@ interface RouteMapProps {
   onCancelPicking: () => void;
   /** Indoor places offered in the panel (empty when not offered). */
   indoor: IndoorPlace[];
-  focusedIndoorId: string | null;
-  onIndoorSelect: (id: string | null) => void;
+  /** Places whose path from the start is shown, and the paths loaded so far. */
+  selectedIndoor: string[];
+  indoorPaths: { id: string; coords: LonLat[] }[];
+  onIndoorSelect: (id: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -188,13 +208,14 @@ function stationMarkerElement(station: Station): HTMLButtonElement {
   return el;
 }
 
-/** A small pin for an indoor place: a dumbbell glyph, and the name when it's the one picked in the panel. */
+/** A small pin for an indoor place: a dumbbell glyph, and the name when its path is shown. */
 function indoorMarkerElement(place: IndoorPlace, focused: boolean): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "indoor-marker";
   if (focused) el.dataset.focused = "true";
-  el.setAttribute("aria-label", `${place.name}, ${place.kind.toLowerCase()}`);
+  el.setAttribute("aria-label", `${place.name}, ${place.kind.toLowerCase()}: ${focused ? "hide" : "show"} the path there`);
+  el.setAttribute("aria-pressed", String(focused));
   el.innerHTML =
     '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><g fill="currentColor"><rect x="1" y="7.5" width="2" height="5" rx="1"/><rect x="3.5" y="5" width="3" height="10" rx="1"/><rect x="13.5" y="5" width="3" height="10" rx="1"/><rect x="17" y="7.5" width="2" height="5" rx="1"/><rect x="6" y="9" width="8" height="2"/></g></svg>';
   if (focused) {
@@ -302,6 +323,11 @@ export default function RouteMap(props: RouteMapProps) {
     loadBasemapStyle(controller.signal)
       .then((style) => {
         if (!containerRef.current) return;
+        // Start in the chosen theme, so a night visit never flashes a white map.
+        for (const [id, prop, value] of themePaint(style.layers, latest.current.theme)) {
+          const layer = style.layers.find((l) => l.id === id) as { paint?: Record<string, unknown> } | undefined;
+          if (layer) layer.paint = { ...layer.paint, [prop]: value };
+        }
         const m = new MlMap({
           container: containerRef.current,
           style,
@@ -319,7 +345,7 @@ export default function RouteMap(props: RouteMapProps) {
         m.touchZoomRotate.disableRotation();
         m.addControl(new NavigationControl({ showCompass: false }), "top-left");
         m.on("load", () => {
-          addOverlayLayers(m, bbox);
+          addOverlayLayers(m, bbox, PALETTE[latest.current.theme]);
           bindMapEvents(m, latest);
           mapRef.current = m;
           setReady(true);
@@ -377,26 +403,72 @@ export default function RouteMap(props: RouteMapProps) {
     };
   }, [ready, stations]);
 
-  // Indoor places offered in the panel; the focused one is named and brought into view.
-  const { indoor, focusedIndoorId } = props;
+  // Indoor places offered in the panel; picked ones are named. Tapping a pin shows or hides its path.
+  const { indoor, selectedIndoor, indoorPaths } = props;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
     const markers = indoor.map((place) => {
-      const focused = place.id === focusedIndoorId;
-      const el = indoorMarkerElement(place, focused);
+      const el = indoorMarkerElement(place, selectedIndoor.includes(place.id));
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        latest.current.onIndoorSelect(focused ? null : place.id);
+        latest.current.onIndoorSelect(place.id);
       });
       return new Marker({ element: el, anchor: "center" }).setLngLat(place.coord).addTo(map);
     });
-    const focusedPlace = indoor.find((p) => p.id === focusedIndoorId);
-    if (focusedPlace && !map.getBounds().contains(focusedPlace.coord)) {
-      map.easeTo({ center: focusedPlace.coord, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600 });
-    }
     return () => markers.forEach((m) => m.remove());
-  }, [ready, indoor, focusedIndoorId]);
+  }, [ready, indoor, selectedIndoor]);
+
+  // Night or dawn: recolour the basemap and our lines in place, keeping every layer.
+  const { theme } = props;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    for (const [id, prop, value] of themePaint(map.getStyle().layers, theme)) {
+      if (map.getLayer(id)) map.setPaintProperty(id, prop as Parameters<MlMap["setPaintProperty"]>[1], value as Parameters<MlMap["setPaintProperty"]>[2]);
+    }
+    const c = PALETTE[theme];
+    map.setPaintProperty("pilot-mask-fill", "fill-color", c.maskFill);
+    map.setPaintProperty("pilot-mask-edge", "line-color", c.maskEdge);
+    map.setPaintProperty("indoor-path-casing", "line-color", c.casing);
+    map.setPaintProperty("indoor-path-line", "line-color", c.indoorPath);
+    map.setPaintProperty("route-alternative", "line-color", c.alternative);
+    map.setPaintProperty("route-casing", "line-color", c.casing);
+    map.setPaintProperty("route-line", "line-color", ["match", ["get", "role"], "fastest", c.fastest, c.lower]);
+    map.setPaintProperty("route-lights", "line-color", c.lights);
+  }, [ready, theme]);
+
+  // Paths to picked indoor places, in blue under the main routes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const source = map.getSource("indoor-paths") as GeoJSONSource | undefined;
+    source?.setData({
+      type: "FeatureCollection",
+      features: indoorPaths.map((p) => ({ type: "Feature", properties: { id: p.id }, geometry: { type: "LineString", coordinates: p.coords } })),
+    });
+  }, [ready, indoorPaths]);
+
+  // When a new path arrives, keep every picked path and its place in view.
+  const pathCount = indoorPaths.length;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || pathCount === 0) return;
+    const coords = indoorPaths.flatMap((p) => p.coords);
+    const outside = coords.some((c) => !map.getBounds().contains(c));
+    if (!outside) return;
+    const [w, s, e, n] = boundsOf(coords.concat((routes ?? []).flatMap((r) => r.geometry.coordinates)));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding: 70, maxZoom: 16, duration: reduce ? 0 : 600 },
+    );
+    // Only when the number of paths grows or shrinks, not on every slot change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pathCount]);
 
   // Draggable trip endpoints.
   useEffect(() => {
@@ -528,18 +600,42 @@ export default function RouteMap(props: RouteMapProps) {
           </button>
         </div>
       )}
-      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} indoor={props.indoor.length > 0} />
+      <MapLegend roles={new Set((routes ?? []).map((r) => routeRole(r.route_id, option)))} indoor={props.indoor.length > 0} indoorPath={props.indoorPaths.length > 0} />
     </div>
   );
 }
 
 /** Pilot mask and the three route layers, placed under the basemap's labels. */
-function addOverlayLayers(m: MlMap, bbox: BBox) {
+function addOverlayLayers(m: MlMap, bbox: BBox, COLOR: Palette) {
   const firstLabel = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
 
   m.addSource("pilot-mask", { type: "geojson", data: outsideMask(bbox) });
   m.addLayer({ id: "pilot-mask-fill", type: "fill", source: "pilot-mask", paint: { "fill-color": COLOR.maskFill, "fill-opacity": 0.78 } });
   m.addLayer({ id: "pilot-mask-edge", type: "line", source: "pilot-mask", paint: { "line-color": COLOR.maskEdge, "line-width": 1.25, "line-dasharray": [3, 2] } });
+
+  // Paths to indoor places: a bright dashed blue with a white edge, under the
+  // main routes so the trip itself always reads first.
+  m.addSource("indoor-paths", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  m.addLayer(
+    {
+      id: "indoor-path-casing",
+      type: "line",
+      source: "indoor-paths",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": COLOR.casing, "line-width": 7 },
+    },
+    firstLabel,
+  );
+  m.addLayer(
+    {
+      id: "indoor-path-line",
+      type: "line",
+      source: "indoor-paths",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": COLOR.indoorPath, "line-width": 4, "line-dasharray": [2, 1.2] },
+    },
+    firstLabel,
+  );
 
   m.addSource("routes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   m.addLayer(
@@ -638,7 +734,7 @@ const LEGEND_ROUTES: RouteRole[] = ["both", "fastest", "lower", "alternative"];
  * Explains every mark on the map in words, so colour and shape are never the
  * only cue. Route entries appear only for roles actually drawn right now.
  */
-function MapLegend({ roles, indoor }: { roles: Set<RouteRole>; indoor: boolean }) {
+function MapLegend({ roles, indoor, indoorPath }: { roles: Set<RouteRole>; indoor: boolean; indoorPath: boolean }) {
   return (
     <section className="map-legend" aria-label="Map legend">
       <ul>
@@ -672,6 +768,12 @@ function MapLegend({ roles, indoor }: { roles: Set<RouteRole>; indoor: boolean }
               </svg>
             </span>
             Indoor place to exercise
+          </li>
+        )}
+        {indoorPath && (
+          <li>
+            <span className="legend-swatch legend-line" data-role="indoor" aria-hidden="true" />
+            Way to an indoor place
           </li>
         )}
         <li>
